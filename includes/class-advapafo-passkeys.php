@@ -636,6 +636,7 @@ class ADVAPAFO_Passkeys {
 					'genericError'            => __( 'Passkey sign-in failed. Please try again or use your password.', 'advanced-passkey-login' ),
 					'signingIn'               => __( 'Signing in…', 'advanced-passkey-login' ),
 					'usernamelessUnsupported' => __( 'Username-free passkey sign-in is not available with this browser or authenticator. Enter your username or email, then try passkey sign-in again.', 'advanced-passkey-login' ),
+					'cancelled'               => __( 'Passkey sign-in was not completed. Please try again or use your password.', 'advanced-passkey-login' ),
 				),
 			)
 		);

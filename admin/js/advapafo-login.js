@@ -652,23 +652,34 @@
                     credentialRequest.signal = conditionalController.signal;
                 }
 
-                var credential = await navigator.credentials.get(credentialRequest);
+                var credential;
+                try {
+                    credential = await navigator.credentials.get(credentialRequest);
+                } catch (getErr) {
+                    if (getErr && (getErr.name === 'AbortError' || getErr.name === 'NotAllowedError')) {
+                        return;
+                    }
+                    throw getErr;
+                }
                 if (!credential) {
                     return;
                 }
 
                 setButtonState(primaryBtn, true);
-                var redirectUrl = await finishLoginRequest(credential, beginResp.data.token);
-                var parsed = new URL(redirectUrl, window.location.origin);
-                if (parsed.origin !== window.location.origin) {
-                    throw new Error('Unexpected redirect origin');
+
+                try {
+                    var redirectUrl = await finishLoginRequest(credential, beginResp.data.token);
+                    var parsed = new URL(redirectUrl, window.location.origin);
+                    if (parsed.origin !== window.location.origin) {
+                        throw new Error('Unexpected redirect origin');
+                    }
+                    window.location.href = parsed.href;
+                } catch (finishErr) {
+                    setMessage(primaryBtn, toFriendlyErrorMessage(finishErr));
                 }
-                window.location.href = parsed.href;
             } catch (err) {
-                if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) {
-                    return;
-                }
-                // Keep manual passkey and password paths available on background failures.
+                // Background failures before a credential was chosen (begin-login/network issues) stay silent
+                // so manual passkey and password paths remain available.
             } finally {
                 conditionalFlowActive = false;
                 conditionalController = null;
@@ -722,9 +733,8 @@
                 setButtonState(btn, true);
                 signInWithPasskey(btn)
                     .catch(function (err) {
-                        // Ignore user-cancelled gestures silently
                         if (err && err.name === 'NotAllowedError') {
-                            setMessage(btn, '');
+                            setMessage(btn, ADVAPAFOLogin.messages.cancelled || ADVAPAFOLogin.messages.genericError);
                         } else {
                             setMessage(btn, toFriendlyErrorMessage(err));
                         }
