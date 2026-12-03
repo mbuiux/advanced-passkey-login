@@ -54,6 +54,38 @@
         return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
+    // Some authenticator/browser-extension WebAuthn implementations don't fully
+    // conform to the PublicKeyCredential.toJSON() spec yet. Only trust it when
+    // every field this plugin actually needs is present as a non-empty string;
+    // otherwise fall back to the manual ArrayBuffer conversion below.
+    function isNonEmptyString(value) {
+        return typeof value === 'string' && value.length > 0;
+    }
+
+    function toValidatedAttestationJson(credential) {
+        if (typeof credential.toJSON !== 'function') {
+            return null;
+        }
+
+        var json;
+        try {
+            json = credential.toJSON();
+        } catch (e) {
+            return null;
+        }
+
+        if (
+            !json
+            || !json.response
+            || !isNonEmptyString(json.response.clientDataJSON)
+            || !isNonEmptyString(json.response.attestationObject)
+        ) {
+            return null;
+        }
+
+        return json;
+    }
+
     // ── DOM helpers ─────────────────────────────────────────────────────────
 
     function getDefaultMessageNode() {
@@ -242,7 +274,7 @@
         var options    = hydrateCreateOptions(beginResp.data.options);
         var credential = await navigator.credentials.create(options);
 
-        var credentialJson = (typeof credential.toJSON === 'function') ? credential.toJSON() : null;
+        var credentialJson = toValidatedAttestationJson(credential);
         var clientDataJSON = credentialJson ? credentialJson.response.clientDataJSON : bufferToB64url(credential.response.clientDataJSON);
         var attestationObject = credentialJson ? credentialJson.response.attestationObject : bufferToB64url(credential.response.attestationObject);
         var transports = credentialJson && Array.isArray(credentialJson.response.transports)

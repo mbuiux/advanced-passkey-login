@@ -57,6 +57,40 @@
         return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
+    // Some authenticator/browser-extension WebAuthn implementations don't fully
+    // conform to the PublicKeyCredential.toJSON() spec yet. Only trust it when
+    // every field this plugin actually needs is present as a non-empty string;
+    // otherwise fall back to the manual ArrayBuffer conversion below.
+    function isNonEmptyString(value) {
+        return typeof value === 'string' && value.length > 0;
+    }
+
+    function toValidatedAssertionJson(credential) {
+        if (typeof credential.toJSON !== 'function') {
+            return null;
+        }
+
+        var json;
+        try {
+            json = credential.toJSON();
+        } catch (e) {
+            return null;
+        }
+
+        if (
+            !json
+            || !isNonEmptyString(json.rawId)
+            || !json.response
+            || !isNonEmptyString(json.response.clientDataJSON)
+            || !isNonEmptyString(json.response.authenticatorData)
+            || !isNonEmptyString(json.response.signature)
+        ) {
+            return null;
+        }
+
+        return json;
+    }
+
     // ── DOM helpers ─────────────────────────────────────────────────────────
 
     function getMessageNode(btn) {
@@ -367,7 +401,7 @@
     }
 
     async function finishLoginRequest(credential, token) {
-        var credentialJson = (typeof credential.toJSON === 'function') ? credential.toJSON() : null;
+        var credentialJson = toValidatedAssertionJson(credential);
 
         var finishData = new FormData();
         finishData.append('action',            'advapafo_finish_login');
