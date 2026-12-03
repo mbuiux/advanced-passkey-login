@@ -652,6 +652,19 @@
 
         maybeStartConditionalUi(buttons[0]);
 
+        // Pages restored from the back/forward cache (e.g. navigating back to
+        // wp-login.php, or the redirect chain after logging out) do not re-fire
+        // DOMContentLoaded, so the pending conditional mediation request from the
+        // original load is gone. Re-arm it on restore.
+        window.addEventListener('pageshow', function (event) {
+            if (!event.persisted) {
+                return;
+            }
+            conditionalFlowActive = false;
+            abortConditionalMediation();
+            maybeStartConditionalUi(buttons[0]);
+        });
+
         if (loginNode) {
             loginNode.addEventListener('focus', function () {
                 maybeStartConditionalUi(buttons[0]);
