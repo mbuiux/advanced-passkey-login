@@ -636,7 +636,8 @@
 
 .advapafo-field input[type="text"],
 .advapafo-field input[type="number"],
-.advapafo-field select {
+.advapafo-field select,
+.advapafo-field textarea {
     width: 100%;
     max-width: none;
     min-height: 42px;
@@ -646,8 +647,15 @@
     background-color: #fff;
 }
 
+.advapafo-field textarea {
+    min-height: 210px;
+    padding: 10px 12px;
+    line-height: 1.45;
+}
+
 .advapafo-field input:focus,
-.advapafo-field select:focus {
+.advapafo-field select:focus,
+.advapafo-field textarea:focus {
     border-color: var(--advapafo-accent);
     box-shadow: 0 0 0 3px rgba(126, 91, 239, 0.14);
     outline: none;
