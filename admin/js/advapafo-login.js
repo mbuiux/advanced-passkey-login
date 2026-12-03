@@ -638,8 +638,10 @@
                     return;
                 }
 
-                // Conditional UI relies on discoverable credentials only.
-                options.publicKey.allowCredentials = [];
+                // Conditional UI relies on discoverable credentials only. Omit the key
+                // entirely rather than passing an empty array: some WebKit/Safari versions
+                // reject an explicit empty allowCredentials list even though Chrome allows it.
+                delete options.publicKey.allowCredentials;
 
                 conditionalController = typeof window.AbortController === 'function' ? new window.AbortController() : null;
 
