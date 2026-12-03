@@ -221,6 +221,15 @@
         });
     }
 
+    function wireTextarea(el) {
+        el.addEventListener('input', function () {
+            debounceField(el.name, el.value);
+        });
+        el.addEventListener('blur', function () {
+            flushField(el.name, el.value);
+        });
+    }
+
     function wireRoleGrid(container) {
         var checkboxes = Array.prototype.slice.call(
             container.querySelectorAll('input[name="advapafo_eligible_roles[]"]')
@@ -258,6 +267,12 @@
         textFields.forEach(function (el) {
             if (isManaged(el) || !el.name) return;
             wireTextOrNumber(el);
+        });
+
+        var textareaFields = Array.prototype.slice.call(container.querySelectorAll('textarea'));
+        textareaFields.forEach(function (el) {
+            if (isManaged(el) || !el.name) return;
+            wireTextarea(el);
         });
     }
 

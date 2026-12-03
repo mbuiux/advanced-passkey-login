@@ -712,6 +712,7 @@ class ADVAPAFO_Settings {
 			'advapafo_rp_name'                        => true,
 			'advapafo_rp_id'                          => true,
 			'advapafo_cross_origin_allowlist_enabled' => true,
+			'advapafo_cross_origin_allowed_origins'   => true,
 			'advapafo_signal_api_enabled'             => true,
 			'advapafo_login_challenge_ttl'            => true,
 			'advapafo_registration_challenge_ttl'     => true,
