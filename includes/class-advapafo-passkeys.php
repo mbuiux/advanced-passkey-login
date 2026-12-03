@@ -555,7 +555,8 @@ class ADVAPAFO_Passkeys {
 			return;
 		}
 
-		$screen_uid = get_current_user_id();
+		$current_uid = get_current_user_id();
+		$screen_uid  = $current_uid;
 		if ( 'user-edit.php' === $hook ) {
 			$advapafo_requested_user_id = filter_input( INPUT_GET, 'user_id', FILTER_SANITIZE_NUMBER_INT );
 			if ( null !== $advapafo_requested_user_id && false !== $advapafo_requested_user_id ) {
@@ -592,7 +593,7 @@ class ADVAPAFO_Passkeys {
 				'userName'            => (string) $target_user->user_login,
 				'displayName'         => (string) $target_user->display_name,
 				'activeCredentialIds' => wp_list_pluck( $this->get_user_credentials_meta( $screen_uid ), 'credential_id' ),
-				'signalApiEnabled'    => (bool) advapafo_get_setting( 'signal_api_enabled', false ),
+				'signalApiEnabled'    => ( (int) $current_uid === (int) $screen_uid ) && (bool) advapafo_get_setting( 'signal_api_enabled', false ),
 				'messages'            => array(
 					'labelPlaceholder' => __( 'e.g. iPhone 15, YubiKey 5', 'advanced-passkey-login' ),
 					'starting'         => __( 'Starting passkey registration…', 'advanced-passkey-login' ),
