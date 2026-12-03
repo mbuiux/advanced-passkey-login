@@ -553,7 +553,9 @@
             if (typeof window.PublicKeyCredential.getClientCapabilities === 'function') {
                 try {
                     var capabilities = await window.PublicKeyCredential.getClientCapabilities();
-                    return !!(capabilities && capabilities.conditionalGet);
+                    if (capabilities && capabilities.conditionalGet) {
+                        return true;
+                    }
                 } catch (e) {
                     // Fall through to the legacy check below.
                 }
@@ -584,14 +586,18 @@
                 return;
             }
 
-            var mediationAvailable = await isConditionalGetAvailable();
-
-            if (!mediationAvailable) {
-                return;
-            }
-
+            // Claim the flow synchronously, before any await, so a focus/click
+            // event firing during the capability check below can't start a second
+            // overlapping navigator.credentials.get({mediation:'conditional'}) call
+            // (only one may be pending per page; a second call aborts the first).
             conditionalFlowActive = true;
+
             try {
+                var mediationAvailable = await isConditionalGetAvailable();
+                if (!mediationAvailable) {
+                    return;
+                }
+
                 var beginResp = await beginLoginRequest('');
                 var options = hydrateGetOptions(beginResp.data.options);
                 if (!options.publicKey || typeof options.publicKey !== 'object') {
