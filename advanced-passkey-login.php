@@ -260,6 +260,18 @@ function advapafo_get_setting_registry(): array {
 			'option'  => 'advapafo_rp_id',
 			'default' => '',
 		),
+		'cross_origin_allowlist_enabled'      => array(
+			'option'  => 'advapafo_cross_origin_allowlist_enabled',
+			'default' => false,
+		),
+		'cross_origin_allowed_origins'        => array(
+			'option'  => 'advapafo_cross_origin_allowed_origins',
+			'default' => array(),
+		),
+		'signal_api_enabled'                  => array(
+			'option'  => 'advapafo_signal_api_enabled',
+			'default' => false,
+		),
 		'challenge_ttl'                       => array(
 			'option'  => 'advapafo_challenge_ttl',
 			'default' => 300,

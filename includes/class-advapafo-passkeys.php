@@ -117,6 +117,20 @@ class ADVAPAFO_Passkeys {
 			update_option( 'advapafo_credentials_schema_v2', 1, false );
 		}
 
+		// One-time schema patch: add backup_eligible (WebAuthn BE flag) column.
+		// Not gated to is_admin(): registration/login write this column unconditionally,
+		// so the fix must land before the first front-end passkey ceremony after an update.
+		if ( (int) get_option( 'advapafo_credentials_schema_v3', 0 ) !== 1 ) {
+			self::ensure_credentials_schema_v3();
+			update_option( 'advapafo_credentials_schema_v3', 1, false );
+		}
+
+		// One-time schema patch: add uv_verified (WebAuthn UV flag) column.
+		if ( (int) get_option( 'advapafo_credentials_schema_v4', 0 ) !== 1 ) {
+			self::ensure_credentials_schema_v4();
+			update_option( 'advapafo_credentials_schema_v4', 1, false );
+		}
+
 		// Profile hooks.
 		add_action( 'show_user_profile', array( $this, 'render_profile_section' ) );
 		add_action( 'edit_user_profile', array( $this, 'render_profile_section' ) );
@@ -186,6 +200,8 @@ class ADVAPAFO_Passkeys {
             transports           VARCHAR(191) DEFAULT NULL,
             credential_label     VARCHAR(191) DEFAULT 'Passkey',
             backed_up            TINYINT(1) DEFAULT 0,
+            backup_eligible      TINYINT(1) DEFAULT NULL,
+            uv_verified          TINYINT(1) DEFAULT NULL,
             created_at           DATETIME NOT NULL,
             last_used_at         DATETIME DEFAULT NULL,
             revoked_at           DATETIME DEFAULT NULL,
@@ -225,6 +241,12 @@ class ADVAPAFO_Passkeys {
 
 		self::ensure_credentials_schema_v2();
 		update_option( 'advapafo_credentials_schema_v2', 1, false );
+
+		self::ensure_credentials_schema_v3();
+		update_option( 'advapafo_credentials_schema_v3', 1, false );
+
+		self::ensure_credentials_schema_v4();
+		update_option( 'advapafo_credentials_schema_v4', 1, false );
 	}
 
 	/**
@@ -243,6 +265,44 @@ class ADVAPAFO_Passkeys {
 		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$wpdb->prefix}advapafo_credentials LIKE %s", 'aaguid' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
 		if ( ! empty( $column ) ) {
 			$wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials DROP COLUMN aaguid" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+		}
+	}
+
+	/**
+	 * Add the backup_eligible (WebAuthn BE flag) column for existing installs.
+	 */
+	private static function ensure_credentials_schema_v3(): void {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . self::TABLE_CREDENTIALS;
+		$like       = $wpdb->esc_like( $table_name );
+		$row        = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( $table_name !== $row ) {
+			return;
+		}
+
+		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$wpdb->prefix}advapafo_credentials LIKE %s", 'backup_eligible' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+		if ( empty( $column ) ) {
+			$wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN backup_eligible TINYINT(1) DEFAULT NULL AFTER backed_up" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+		}
+	}
+
+	/**
+	 * Add the uv_verified (WebAuthn UV flag) column for existing installs.
+	 */
+	private static function ensure_credentials_schema_v4(): void {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . self::TABLE_CREDENTIALS;
+		$like       = $wpdb->esc_like( $table_name );
+		$row        = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( $table_name !== $row ) {
+			return;
+		}
+
+		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$wpdb->prefix}advapafo_credentials LIKE %s", 'uv_verified' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+		if ( empty( $column ) ) {
+			$wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN uv_verified TINYINT(1) DEFAULT NULL AFTER backup_eligible" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
 		}
 	}
 
@@ -525,9 +585,15 @@ class ADVAPAFO_Passkeys {
 			'advapafo-profile',
 			'ADVAPAFOProfile',
 			array(
-				'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
-				'nonce'    => wp_create_nonce( 'advapafo_profile' ),
-				'messages' => array(
+				'ajaxUrl'             => admin_url( 'admin-ajax.php' ),
+				'nonce'               => wp_create_nonce( 'advapafo_profile' ),
+				'rpId'                => $this->get_rp_id(),
+				'userHandle'          => $this->encode_b64url( 'wp-user-' . (string) $screen_uid ),
+				'userName'            => (string) $target_user->user_login,
+				'displayName'         => (string) $target_user->display_name,
+				'activeCredentialIds' => wp_list_pluck( $this->get_user_credentials_meta( $screen_uid ), 'credential_id' ),
+				'signalApiEnabled'    => (bool) advapafo_get_setting( 'signal_api_enabled', false ),
+				'messages'            => array(
 					'labelPlaceholder' => __( 'e.g. iPhone 15, YubiKey 5', 'advanced-passkey-login' ),
 					'starting'         => __( 'Starting passkey registration…', 'advanced-passkey-login' ),
 					'success'          => __( 'Passkey registered successfully.', 'advanced-passkey-login' ),
@@ -902,8 +968,11 @@ class ADVAPAFO_Passkeys {
 				throw new \RuntimeException( 'Challenge decode failed' );
 			}
 
+			$client_data_binary = $this->decode_b64url( $client_data );
+			$this->assert_top_origin_allowed( $client_data_binary );
+
 			$result = $web_authn->processCreate(
-				$this->decode_b64url( $client_data ),
+				$client_data_binary,
 				$this->decode_b64url( $attestation ),
 				$challenge,
 				'required' === $this->get_user_verification(),
@@ -930,11 +999,13 @@ class ADVAPAFO_Passkeys {
 					'transports'            => $transports,
 					'credential_label'      => $label,
 					'backed_up'             => ! empty( $result->isBackedUp ) ? 1 : 0,
+					'backup_eligible'       => ! empty( $result->isBackupEligible ) ? 1 : 0,
+					'uv_verified'           => ! empty( $result->userVerified ) ? 1 : 0,
 					'created_at'            => gmdate( 'Y-m-d H:i:s' ),
 					'last_used_at'          => null,
 					'revoked_at'            => null,
 				),
-				array( '%d', '%s', '%s', '%s', '%d', '%s', '%s', '%d', '%s', '%s', '%s' )
+				array( '%d', '%s', '%s', '%s', '%d', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s' )
 			);
 			// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 
@@ -1072,7 +1143,12 @@ class ADVAPAFO_Passkeys {
 		 */
 		do_action( 'advapafo_passkey_revoked', (int) $cred->user_id, $cred_row_id );
 
-		wp_send_json_success( array( 'message' => 'Passkey revoked.' ) );
+		wp_send_json_success(
+			array(
+				'message'      => 'Passkey revoked.',
+				'credentialId' => isset( $cred->credential_id ) ? (string) $cred->credential_id : '',
+			)
+		);
 	}
 
 	/**
@@ -1095,7 +1171,7 @@ class ADVAPAFO_Passkeys {
 		if ( $table === $lite_table ) {
 			return $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- credential revoke requires immediate row lookup.
 				$wpdb->prepare(
-					"SELECT id, user_id, credential_id_hash FROM {$wpdb->prefix}advapafo_credentials WHERE id = %d AND revoked_at IS NULL LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+					"SELECT id, user_id, credential_id, credential_id_hash FROM {$wpdb->prefix}advapafo_credentials WHERE id = %d AND revoked_at IS NULL LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
 					$row_id
 				)
 			);
@@ -1103,7 +1179,7 @@ class ADVAPAFO_Passkeys {
 
 		return $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- credential revoke requires immediate row lookup.
 			$wpdb->prepare(
-				"SELECT id, user_id, credential_id_hash FROM {$wpdb->prefix}wpk_credentials WHERE id = %d AND revoked_at IS NULL LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+				"SELECT id, user_id, credential_id, credential_id_hash FROM {$wpdb->prefix}wpk_credentials WHERE id = %d AND revoked_at IS NULL LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
 				$row_id
 			)
 		);
@@ -1444,9 +1520,13 @@ class ADVAPAFO_Passkeys {
 				throw new \RuntimeException( 'Challenge decode failed' );
 			}
 
+			$client_data_binary = $this->decode_b64url( $client_data );
+			$auth_data_binary   = $this->decode_b64url( $auth_data );
+			$this->assert_top_origin_allowed( $client_data_binary );
+
 			$web_authn->processGet(
-				$this->decode_b64url( $client_data ),
-				$this->decode_b64url( $auth_data ),
+				$client_data_binary,
+				$auth_data_binary,
 				$this->decode_b64url( $signature ),
 				$cred->credential_public_key,
 				$challenge,
@@ -1454,6 +1534,8 @@ class ADVAPAFO_Passkeys {
 				'required' === $this->get_user_verification(),
 				true
 			);
+
+			$auth_flags = $this->parse_authenticator_flags( $auth_data_binary );
 
 			// Verify user handle (discoverable credential).
 			if ( '' !== $user_handle ) {
@@ -1493,11 +1575,14 @@ class ADVAPAFO_Passkeys {
 			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- persist signature counter/last-used metadata in custom table.
 				$cred_table,
 				array(
-					'sign_count'   => null === $next_count ? (int) $cred->sign_count : (int) $next_count,
-					'last_used_at' => gmdate( 'Y-m-d H:i:s' ),
+					'sign_count'      => null === $next_count ? (int) $cred->sign_count : (int) $next_count,
+					'last_used_at'    => gmdate( 'Y-m-d H:i:s' ),
+					'backed_up'       => $auth_flags['backup_state'] ? 1 : 0,
+					'backup_eligible' => $auth_flags['backup_eligible'] ? 1 : 0,
+					'uv_verified'     => $auth_flags['user_verified'] ? 1 : 0,
 				),
 				array( 'id' => (int) $cred->id ),
-				array( '%d', '%s' ),
+				array( '%d', '%s', '%d', '%d', '%d' ),
 				array( '%d' )
 			);
 
@@ -1759,10 +1844,24 @@ class ADVAPAFO_Passkeys {
 	 * @return WebAuthn
 	 */
 	private function new_webauthn(): WebAuthn {
+		/**
+		 * Filters the accepted attestation conveyance formats.
+		 *
+		 * Defaults to "none" only. Broader formats (packed/apple/tpm/android-key/
+		 * android-safetynet/fido-u2f) are accepted without certificate-chain
+		 * validation (no FIDO Metadata Service roots are loaded), so a non-zero
+		 * AAGUID in those statements is still only a self-reported label, never
+		 * cryptographic proof of hardware/model. Only widen this if trusted roots
+		 * are also loaded and verified.
+		 *
+		 * @param string[] $formats Allowed attestation formats.
+		 */
+		$formats = (array) apply_filters( 'advapafo_webauthn_attestation_formats', array( 'none' ) );
+
 		return new WebAuthn(
 			$this->get_rp_name(),
 			$this->get_rp_id(),
-			array( 'none', 'packed', 'apple', 'fido-u2f', 'tpm', 'android-key', 'android-safetynet' ),
+			$formats,
 			true
 		);
 	}
@@ -1873,6 +1972,65 @@ class ADVAPAFO_Passkeys {
 	 */
 	private function encode_b64url( string $value ): string {
 		return rtrim( strtr( base64_encode( $value ), '+/', '-_' ), '=' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- canonical base64url encoding for WebAuthn payloads.
+	}
+
+	/**
+	 * Reject a WebAuthn response asserted from a disallowed cross-origin embed.
+	 *
+	 * @param string $client_data_json Raw (decoded) clientDataJSON bytes.
+	 * @throws \RuntimeException When crossOrigin is true and topOrigin is not allowlisted.
+	 */
+	private function assert_top_origin_allowed( string $client_data_json ): void {
+		$client_data = json_decode( $client_data_json );
+		if ( ! is_object( $client_data ) || empty( $client_data->crossOrigin ) ) {
+			return;
+		}
+
+		$top_origin = isset( $client_data->topOrigin ) && is_string( $client_data->topOrigin ) ? $client_data->topOrigin : '';
+
+		$configured_origins = (bool) advapafo_get_setting( 'cross_origin_allowlist_enabled', false )
+			? (array) advapafo_get_setting( 'cross_origin_allowed_origins', array() )
+			: array();
+
+		/**
+		 * Filters the allowlist of top-level origins permitted to embed the
+		 * passkey ceremony in a cross-origin iframe. Defaults to the
+		 * admin-configured allowlist (empty/disabled by default), which
+		 * rejects every crossOrigin:true ceremony unless explicitly allowed.
+		 *
+		 * @param string[] $allowed_top_origins Allowlisted top-origin values.
+		 */
+		$allowed_top_origins = (array) apply_filters( 'advapafo_allowed_top_origins', $configured_origins );
+
+		if ( '' === $top_origin || ! in_array( $top_origin, $allowed_top_origins, true ) ) {
+			throw new \RuntimeException( 'Cross-origin passkey ceremony not allowed' );
+		}
+	}
+
+	/**
+	 * Parse User Verified (UV, bit 0x04), Backup Eligible (BE, bit 0x08) and
+	 * Backup State (BS, bit 0x10) from raw authenticatorData, independent of
+	 * attestation format/trust level.
+	 *
+	 * @param string $auth_data Raw binary authenticatorData (rpIdHash + flags + signCount + ...).
+	 * @return array{user_verified: bool, backup_eligible: bool, backup_state: bool}
+	 */
+	private function parse_authenticator_flags( string $auth_data ): array {
+		if ( strlen( $auth_data ) < 33 ) {
+			return array(
+				'user_verified'   => false,
+				'backup_eligible' => false,
+				'backup_state'    => false,
+			);
+		}
+
+		$flags = ord( $auth_data[32] );
+
+		return array(
+			'user_verified'   => (bool) ( $flags & 0x04 ),
+			'backup_eligible' => (bool) ( $flags & 0x08 ),
+			'backup_state'    => (bool) ( $flags & 0x10 ),
+		);
 	}
 
 	/**

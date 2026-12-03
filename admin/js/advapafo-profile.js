@@ -120,6 +120,14 @@
     }
 
     function hydrateCreateOptions(options) {
+        if (window.PublicKeyCredential && typeof window.PublicKeyCredential.parseCreationOptionsFromJSON === 'function') {
+            try {
+                return { publicKey: window.PublicKeyCredential.parseCreationOptionsFromJSON(options.publicKey) };
+            } catch (e) {
+                // Fall back to manual hydration below (e.g. malformed legacy credential IDs).
+            }
+        }
+
         options.publicKey.challenge = b64urlToBuffer(options.publicKey.challenge);
         options.publicKey.user.id  = b64urlToBuffer(options.publicKey.user.id);
         if (Array.isArray(options.publicKey.excludeCredentials)) {
@@ -129,6 +137,58 @@
             });
         }
         return options;
+    }
+
+    // ── WebAuthn Signal API ─────────────────────────────────────────────────
+    // Keeps the platform authenticator/password manager's view of this
+    // account's credentials and profile details in sync with the server.
+
+    function signalUnknownCredential(credentialId) {
+        if (!ADVAPAFOProfile.signalApiEnabled || !credentialId || !window.PublicKeyCredential || typeof window.PublicKeyCredential.signalUnknownCredential !== 'function') {
+            return;
+        }
+
+        try {
+            window.PublicKeyCredential.signalUnknownCredential({
+                rpId: ADVAPAFOProfile.rpId,
+                credentialId: credentialId,
+            }).catch(function () {
+                // Best-effort only; the authenticator may not support this signal.
+            });
+        } catch (e) {
+            // No-op: unsupported browsers should not block the revoke flow.
+        }
+    }
+
+    function syncSignalApiOnLoad() {
+        if (!ADVAPAFOProfile.signalApiEnabled || !window.PublicKeyCredential || !ADVAPAFOProfile.rpId || !ADVAPAFOProfile.userHandle) {
+            return;
+        }
+
+        if (typeof window.PublicKeyCredential.signalAllAcceptedCredentials === 'function' && Array.isArray(ADVAPAFOProfile.activeCredentialIds)) {
+            try {
+                window.PublicKeyCredential.signalAllAcceptedCredentials({
+                    rpId: ADVAPAFOProfile.rpId,
+                    userId: ADVAPAFOProfile.userHandle,
+                    allAcceptedCredentialIds: ADVAPAFOProfile.activeCredentialIds,
+                }).catch(function () { /* best-effort */ });
+            } catch (e) {
+                // No-op.
+            }
+        }
+
+        if (typeof window.PublicKeyCredential.signalCurrentUserDetails === 'function') {
+            try {
+                window.PublicKeyCredential.signalCurrentUserDetails({
+                    rpId: ADVAPAFOProfile.rpId,
+                    userId: ADVAPAFOProfile.userHandle,
+                    name: ADVAPAFOProfile.userName,
+                    displayName: ADVAPAFOProfile.displayName,
+                }).catch(function () { /* best-effort */ });
+            } catch (e) {
+                // No-op.
+            }
+        }
     }
 
     // ── AJAX ────────────────────────────────────────────────────────────────
@@ -182,16 +242,23 @@
         var options    = hydrateCreateOptions(beginResp.data.options);
         var credential = await navigator.credentials.create(options);
 
+        var credentialJson = (typeof credential.toJSON === 'function') ? credential.toJSON() : null;
+        var clientDataJSON = credentialJson ? credentialJson.response.clientDataJSON : bufferToB64url(credential.response.clientDataJSON);
+        var attestationObject = credentialJson ? credentialJson.response.attestationObject : bufferToB64url(credential.response.attestationObject);
+        var transports = credentialJson && Array.isArray(credentialJson.response.transports)
+            ? credentialJson.response.transports
+            : (typeof credential.response.getTransports === 'function' ? credential.response.getTransports() : null);
+
         var finishData = new FormData();
         finishData.append('action',            'advapafo_finish_registration');
         finishData.append('nonce',             ADVAPAFOProfile.nonce);
         finishData.append('token',             beginResp.data.token);
-        finishData.append('clientDataJSON',    bufferToB64url(credential.response.clientDataJSON));
-        finishData.append('attestationObject', bufferToB64url(credential.response.attestationObject));
+        finishData.append('clientDataJSON',    clientDataJSON);
+        finishData.append('attestationObject', attestationObject);
         finishData.append('label',             label);
 
-        if (typeof credential.response.getTransports === 'function') {
-            finishData.append('transports', JSON.stringify(credential.response.getTransports()));
+        if (transports) {
+            finishData.append('transports', JSON.stringify(transports));
         }
 
         var finishResp = await postForm(finishData);
@@ -218,6 +285,8 @@
         if (!resp || !resp.success) {
             throw new Error((resp && resp.data && resp.data.message) || ADVAPAFOProfile.messages.revokeFailed);
         }
+
+        signalUnknownCredential(resp.data && resp.data.credentialId);
         window.location.reload();
     }
 
@@ -250,6 +319,7 @@
 
     function init() {
         wireSetupNoticeDismiss();
+        syncSignalApiOnLoad();
 
         // Check WebAuthn support
         var registerButtons = Array.prototype.slice.call(document.querySelectorAll('#advapafo-passkey-register, [data-advapafo-passkey-register="1"]'));

@@ -468,6 +468,36 @@ class ADVAPAFO_Settings {
 
 		register_setting(
 			$this->option_group,
+			'advapafo_cross_origin_allowlist_enabled',
+			array(
+				'type'              => 'boolean',
+				'sanitize_callback' => array( $this, 'sanitize_checkbox' ),
+				'default'           => false,
+			)
+		);
+
+		register_setting(
+			$this->option_group,
+			'advapafo_cross_origin_allowed_origins',
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( $this, 'sanitize_cross_origin_allowed_origins' ),
+				'default'           => array(),
+			)
+		);
+
+		register_setting(
+			$this->option_group,
+			'advapafo_signal_api_enabled',
+			array(
+				'type'              => 'boolean',
+				'sanitize_callback' => array( $this, 'sanitize_checkbox' ),
+				'default'           => false,
+			)
+		);
+
+		register_setting(
+			$this->option_group,
 			'advapafo_login_challenge_ttl',
 			array(
 				'type'              => 'integer',
@@ -681,6 +711,8 @@ class ADVAPAFO_Settings {
 			'advapafo_button_style'                   => true,
 			'advapafo_rp_name'                        => true,
 			'advapafo_rp_id'                          => true,
+			'advapafo_cross_origin_allowlist_enabled' => true,
+			'advapafo_signal_api_enabled'             => true,
 			'advapafo_login_challenge_ttl'            => true,
 			'advapafo_registration_challenge_ttl'     => true,
 			'advapafo_rate_limit_window'              => true,
@@ -2893,6 +2925,9 @@ class ADVAPAFO_Settings {
 		$button_style                          = advapafo_get_setting( 'button_style', 'black' );
 		$rp_name                               = advapafo_get_setting( 'rp_name', '' );
 		$rp_id                                 = advapafo_get_setting( 'rp_id', '' );
+		$cross_origin_allowlist_enabled        = (bool) advapafo_get_setting( 'cross_origin_allowlist_enabled', false );
+		$cross_origin_allowed_origins          = (array) advapafo_get_setting( 'cross_origin_allowed_origins', array() );
+		$signal_api_enabled                    = (bool) advapafo_get_setting( 'signal_api_enabled', false );
 		$login_challenge_ttl                   = absint( advapafo_get_setting( 'login_challenge_ttl', 300 ) );
 		$registration_challenge_ttl            = absint( advapafo_get_setting( 'registration_challenge_ttl', 300 ) );
 		$window                                = absint( advapafo_get_setting( 'rate_limit_window', 300 ) );
@@ -2903,6 +2938,8 @@ class ADVAPAFO_Settings {
 		$button_style_overridden               = advapafo_is_setting_overridden( 'button_style' );
 		$rp_name_overridden                    = advapafo_is_setting_overridden( 'rp_name' );
 		$rp_id_overridden                      = advapafo_is_setting_overridden( 'rp_id' );
+		$cross_origin_allowlist_overridden     = advapafo_is_setting_overridden( 'cross_origin_allowlist_enabled' );
+		$signal_api_overridden                 = advapafo_is_setting_overridden( 'signal_api_enabled' );
 		$login_challenge_ttl_overridden        = advapafo_is_setting_overridden( 'login_challenge_ttl' ) || advapafo_is_setting_overridden( 'challenge_ttl' );
 		$registration_challenge_ttl_overridden = advapafo_is_setting_overridden( 'registration_challenge_ttl' ) || advapafo_is_setting_overridden( 'challenge_ttl' );
 		$window_overridden                     = advapafo_is_setting_overridden( 'rate_limit_window' );
@@ -2985,6 +3022,58 @@ class ADVAPAFO_Settings {
 				<input id="advapafo_rp_id" class="regular-text" type="text" name="advapafo_rp_id" value="<?php echo esc_attr( $rp_id ); ?>" placeholder="<?php echo esc_attr( wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" <?php wp_readonly( $rp_id_overridden ); ?> />
 				<p><?php esc_html_e( 'Usually your root domain. Leave blank unless you know you need to customize it.', 'advanced-passkey-login' ); ?></p>
 			</div>
+		</div>
+
+		<div class="advapafo-card">
+			<div class="advapafo-card__header">
+				<div>
+					<h3><?php esc_html_e( 'Cross-origin embed allowlist', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'cross_origin_allowlist_enabled' ); ?></h3>
+					<p><?php esc_html_e( 'By default, passkey ceremonies invoked from inside a cross-origin iframe (crossOrigin: true) are rejected. If you embed the login/registration UI from a different origin on purpose, allow it here.', 'advanced-passkey-login' ); ?></p>
+				</div>
+			</div>
+
+			<div class="advapafo-field">
+				<div class="advapafo-label-row">
+					<label><?php esc_html_e( 'Allow specific cross-origin embeds', 'advanced-passkey-login' ); ?></label>
+				</div>
+				<label class="advapafo-switch">
+					<input type="checkbox" name="advapafo_cross_origin_allowlist_enabled" value="1" <?php checked( $cross_origin_allowlist_enabled ); ?> <?php disabled( $cross_origin_allowlist_overridden ); ?> />
+					<span class="advapafo-switch__track"><span class="advapafo-switch__thumb"></span></span>
+					<span class="screen-reader-text"><?php esc_html_e( 'Allow specific cross-origin embeds', 'advanced-passkey-login' ); ?></span>
+				</label>
+				<?php if ( $cross_origin_allowlist_overridden ) : ?>
+					<input type="hidden" name="advapafo_cross_origin_allowlist_enabled" value="<?php echo esc_attr( $cross_origin_allowlist_enabled ? '1' : '0' ); ?>" />
+				<?php endif; ?>
+			</div>
+
+			<div class="advapafo-field" style="margin-top:16px;">
+				<label for="advapafo_cross_origin_allowed_origins"><?php esc_html_e( 'Allowlisted top-level origins', 'advanced-passkey-login' ); ?></label>
+				<textarea
+					id="advapafo_cross_origin_allowed_origins"
+					class="regular-text"
+					name="advapafo_cross_origin_allowed_origins"
+					rows="4"
+					placeholder="https://partner-site.example.com"
+				><?php echo esc_textarea( implode( "\n", $cross_origin_allowed_origins ) ); ?></textarea>
+				<p><?php esc_html_e( 'One HTTPS origin per line. These origins may embed and complete passkey ceremonies for this site in a cross-origin iframe.', 'advanced-passkey-login' ); ?></p>
+			</div>
+		</div>
+
+		<div class="advapafo-card">
+			<div class="advapafo-card__header">
+				<div>
+					<h3><?php esc_html_e( 'WebAuthn Signal API sync', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'signal_api_enabled' ); ?></h3>
+					<p><?php esc_html_e( 'Keeps the browser/password manager informed when a passkey is revoked or when the account name changes, using the WebAuthn Signal API. Off by default: these calls can remove credentials from the browser\'s view, so enable only if you understand the tradeoff.', 'advanced-passkey-login' ); ?></p>
+				</div>
+			</div>
+			<label class="advapafo-switch">
+				<input type="checkbox" name="advapafo_signal_api_enabled" value="1" <?php checked( $signal_api_enabled ); ?> <?php disabled( $signal_api_overridden ); ?> />
+				<span class="advapafo-switch__track"><span class="advapafo-switch__thumb"></span></span>
+				<span class="screen-reader-text"><?php esc_html_e( 'Enable WebAuthn Signal API sync', 'advanced-passkey-login' ); ?></span>
+			</label>
+			<?php if ( $signal_api_overridden ) : ?>
+				<input type="hidden" name="advapafo_signal_api_enabled" value="<?php echo esc_attr( $signal_api_enabled ? '1' : '0' ); ?>" />
+			<?php endif; ?>
 		</div>
 
 		<div class="advapafo-card">
@@ -3352,6 +3441,32 @@ class ADVAPAFO_Settings {
 	public function sanitize_rp_id( $value ) {
 		$value = strtolower( sanitize_text_field( $value ) );
 		return preg_replace( '/[^a-z0-9.-]/', '', $value );
+	}
+
+	/**
+	 * Sanitize the cross-origin embed allowlist (one HTTPS origin per line).
+	 *
+	 * @param mixed $value Raw textarea/array value.
+	 * @return array<int, string>
+	 */
+	public function sanitize_cross_origin_allowed_origins( $value ) {
+		if ( is_string( $value ) ) {
+			$value = preg_split( '/[\r\n]+/', $value );
+		}
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$origins = array();
+		foreach ( $value as $origin ) {
+			$origin = esc_url_raw( trim( (string) $origin ) );
+			if ( '' === $origin || 'https' !== wp_parse_url( $origin, PHP_URL_SCHEME ) ) {
+				continue;
+			}
+			$origins[] = untrailingslashit( $origin );
+		}
+
+		return array_values( array_unique( $origins ) );
 	}
 
 	/**

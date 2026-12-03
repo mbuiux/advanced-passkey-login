@@ -158,6 +158,14 @@
             throw new Error('Passkey options are incomplete. Please refresh and try again.');
         }
 
+        if (window.PublicKeyCredential && typeof window.PublicKeyCredential.parseRequestOptionsFromJSON === 'function') {
+            try {
+                return { publicKey: window.PublicKeyCredential.parseRequestOptionsFromJSON(pk) };
+            } catch (e) {
+                // Fall back to manual hydration below (e.g. malformed legacy credential IDs).
+            }
+        }
+
         pk.challenge = b64urlToBuffer(pk.challenge);
 
         if (Array.isArray(pk.allowCredentials)) {
@@ -359,17 +367,20 @@
     }
 
     async function finishLoginRequest(credential, token) {
+        var credentialJson = (typeof credential.toJSON === 'function') ? credential.toJSON() : null;
+
         var finishData = new FormData();
         finishData.append('action',            'advapafo_finish_login');
         finishData.append('nonce',             ADVAPAFOLogin.nonce);
         finishData.append('token',             token);
-        finishData.append('id',                bufferToB64url(credential.rawId));
-        finishData.append('clientDataJSON',    bufferToB64url(credential.response.clientDataJSON));
-        finishData.append('authenticatorData', bufferToB64url(credential.response.authenticatorData));
-        finishData.append('signature',         bufferToB64url(credential.response.signature));
+        finishData.append('id',                credentialJson ? credentialJson.rawId : bufferToB64url(credential.rawId));
+        finishData.append('clientDataJSON',    credentialJson ? credentialJson.response.clientDataJSON : bufferToB64url(credential.response.clientDataJSON));
+        finishData.append('authenticatorData', credentialJson ? credentialJson.response.authenticatorData : bufferToB64url(credential.response.authenticatorData));
+        finishData.append('signature',         credentialJson ? credentialJson.response.signature : bufferToB64url(credential.response.signature));
 
-        if (credential.response.userHandle) {
-            finishData.append('userHandle', bufferToB64url(credential.response.userHandle));
+        var userHandle = credentialJson ? credentialJson.response.userHandle : (credential.response.userHandle ? bufferToB64url(credential.response.userHandle) : null);
+        if (userHandle) {
+            finishData.append('userHandle', userHandle);
         }
 
         var redirectTo = getRedirectTarget();
@@ -533,6 +544,32 @@
             }
         }
 
+        async function isConditionalGetAvailable() {
+            if (!window.PublicKeyCredential) {
+                return false;
+            }
+
+            // Prefer the dynamic capabilities API (WebAuthn L3) over the single-purpose check.
+            if (typeof window.PublicKeyCredential.getClientCapabilities === 'function') {
+                try {
+                    var capabilities = await window.PublicKeyCredential.getClientCapabilities();
+                    return !!(capabilities && capabilities.conditionalGet);
+                } catch (e) {
+                    // Fall through to the legacy check below.
+                }
+            }
+
+            if (typeof window.PublicKeyCredential.isConditionalMediationAvailable !== 'function') {
+                return false;
+            }
+
+            try {
+                return !!(await window.PublicKeyCredential.isConditionalMediationAvailable());
+            } catch (e) {
+                return false;
+            }
+        }
+
         async function maybeStartConditionalUi(primaryBtn) {
             var conditionalUiEnabled = !!ADVAPAFOLogin.conditionalUi;
             if (!conditionalUiEnabled || !loginForm || !document.body || !document.body.classList.contains('login')) {
@@ -543,20 +580,11 @@
                 return;
             }
 
-            if (typeof window.PublicKeyCredential.isConditionalMediationAvailable !== 'function') {
-                return;
-            }
-
             if (conditionalFlowActive) {
                 return;
             }
 
-            var mediationAvailable = false;
-            try {
-                mediationAvailable = await window.PublicKeyCredential.isConditionalMediationAvailable();
-            } catch (e) {
-                mediationAvailable = false;
-            }
+            var mediationAvailable = await isConditionalGetAvailable();
 
             if (!mediationAvailable) {
                 return;
