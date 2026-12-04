@@ -3,7 +3,7 @@ Contributors: wppasskey, mbuiux
 Tags: passkeys, webauthn, passwordless, login, security
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -31,10 +31,21 @@ Don't settle for basic alternatives that only support the default backend login 
 * **Reduce Brute-Force Risk:** Passkey login does not rely on a static password being typed into the login form, reducing exposure to automated password-guessing attacks.
 * **Painless Cross-Device Sync:** Works natively with iCloud Keychain, Google Password Manager, and 1Password for reliable, frictionless cross-device access across desktop, mobile, and tablet.
 
+=== Enterprise-Grade Security, Built on the Latest Passkey Standards ===
+Advanced Passkeys for Secure Login tracks the WebAuthn Level 3 specification closely, so your site benefits from the newest browser security protections as they roll out:
+* **Cross-Origin Embed Allowlist:** Passkey ceremonies started from inside a cross-origin iframe are rejected by default. If you intentionally embed your login or registration form from a trusted partner domain, you can explicitly allow it — one HTTPS origin at a time.
+* **Optional WebAuthn Signal API Sync:** Keep a user's browser and password manager informed when a passkey is revoked or an account name changes, so stale entries don't linger in their autofill suggestions. Off by default — enable it only if you want this extra layer of housekeeping.
+* **Always-Visible Sign-In Feedback:** If a passkey sign-in attempt doesn't complete — a timeout, a mismatched device, or a rejected request — the login screen now clearly tells the user, instead of leaving them wondering why nothing happened.
+* **Modern Credential Tracking:** Every passkey records Backup Eligible and Backup State status (whether it can sync across a user's devices), and attestation is handled conservatively by default to avoid trusting unverified hardware claims.
+* **Broad, Current Browser Compatibility:** Conditional UI (passkey autofill) and sign-in requests are built to the native serialization APIs each browser actually expects — including Safari/WebKit, Chrome, and Firefox — so autofill prompts show up reliably across the devices your users already carry.
+
 == Features ==
 
 * **One-Click Passwordless Authentication:** Adds a native, highly visible "Sign in with Passkey" button directly to your core WordPress login screens.
 * **Conditional UI Autofill Support:** Offers optional browser-native passkey autofill prompts when a user focuses on the username field for an incredibly polished user experience.
+* **Cross-Origin Embed Allowlist:** Blocks passkey ceremonies from unexpected cross-origin iframes by default, with an admin-configurable allowlist for trusted HTTPS origins you explicitly approve.
+* **Optional WebAuthn Signal API Sync:** Strictly opt-in syncing that keeps a user's browser/password manager aware of revoked credentials and account-name changes.
+* **Clear Sign-In Failure Messaging:** Users always see a plain-language message when a passkey sign-in doesn't complete, instead of a silent, confusing dead end.
 * **Ecosystem-Aware Gutenberg Blocks & Shortcodes:** Automatically registers matching frontend login cards and components specifically tailored to your active third-party plugins.
 * **High-Yield Admin Nudge Notices:** Turn on built-in dashboard reminders that gently guide eligible users to secure their accounts with a passkey without administrator intervention.
 * **Granular Role-Based Security Policies:** Configure exactly which user roles are permitted to use biometric authentication (Default: Administrators-only out of the box).
@@ -215,6 +226,23 @@ For automated environments that favor infrastructure-level array maps, define th
 7. The returning user login state demonstrating the Last used device indicator pill for returning passkey users.
 
 == Changelog ==
+
+= 1.3.0 =
+* Added: opt-in WebAuthn Signal API sync to keep the browser/password manager's view of credentials and account details current, off by default.
+* Added: cross-origin embed allowlist — passkey ceremonies started from inside a cross-origin iframe are rejected by default; explicitly allow trusted HTTPS origins if you intentionally embed the login/registration UI elsewhere, with a dedicated Advanced tab control.
+* Fixed: re-enabled the Conditional Create/Get (passkey autofill) login flow, which had been left disabled, with its own admin setting (off by default).
+* Fixed: a race condition could let two overlapping Conditional UI requests start at once (on page load and on the username field's focus/click), cancelling each other and unpredictably hiding the native passkey suggestion from the browser's autofill.
+* Fixed: Conditional UI passkey autofill was not offered on wp-login.php pages restored from the browser's back/forward cache (for example the post-logout redirect).
+* Fixed: Conditional UI (passkey autofill) could silently fail to offer a passkey in Safari while working in Chrome, because the request explicitly set an empty allowCredentials list for discoverable-credential-only requests. Some WebKit/Safari versions reject an explicit empty list even though Chromium-based browsers tolerate it; the field is now omitted entirely instead.
+* Fixed: passkey sign-in and registration could fail with a 400 Bad Request on the finish step when the browser's PublicKeyCredential.toJSON() output was incomplete; now validated before use, with a fallback to the standard conversion.
+* Fixed: a failed passkey sign-in (no matching credential, timeout, or a rejected assertion) could show no error message at all on the login screen, since most failures surface as the same browser error used for an explicit user cancellation. The login screen now always shows a message when sign-in does not complete.
+* Fixed: unrecognized sign-in errors could leak raw internal error text to the login screen; only our own server-provided messages are now shown verbatim, with everything else falling back to a generic friendly message.
+* Fixed: the cross-origin allowlisted-origins field did not save; the Advanced tab's autosave now supports plain textarea fields.
+* Fixed: the Allowlisted top-level origins textarea had no custom styling and rendered as an unstyled browser-default control; it now matches the card's input/select styling.
+* Changed: WebAuthn Signal API sync now only runs when viewing your own profile page, instead of also running (harmlessly, but unnecessarily) in an administrator's browser session while managing another user's passkeys.
+* Changed: attestation conveyance now defaults to "none" instead of requesting formats that were never certificate-validated.
+* Changed: Backup Eligible and User Verified flags are now captured and refreshed per credential alongside Backup State.
+* Changed: cross-origin iframe (crossOrigin/topOrigin) passkey ceremonies are now rejected by default unless explicitly allowlisted — if you intentionally embed the login/registration UI in a cross-origin iframe, add that origin to the new allowlist after updating.
 
 = 1.2.0 =
 * Added: Settings and Advanced tabs now save automatically — every toggle, dropdown, and field saves instantly in the background with a confirmation toast, so the old "Save Settings" button is no longer needed.
