@@ -1984,10 +1984,12 @@ class ADVAPAFO_Passkeys {
 	 */
 	private function assert_top_origin_allowed( string $client_data_json ): void {
 		$client_data = json_decode( $client_data_json );
+		// phpcs:ignore -- crossOrigin/topOrigin are mandated by the WebAuthn CollectedClientData spec, not WordPress-authored code.
 		if ( ! is_object( $client_data ) || empty( $client_data->crossOrigin ) ) {
 			return;
 		}
 
+		// phpcs:ignore -- crossOrigin/topOrigin are mandated by the WebAuthn CollectedClientData spec, not WordPress-authored code.
 		$top_origin = isset( $client_data->topOrigin ) && is_string( $client_data->topOrigin ) ? $client_data->topOrigin : '';
 
 		$configured_origins = (bool) advapafo_get_setting( 'cross_origin_allowlist_enabled', false )
