@@ -277,7 +277,13 @@
         if (msg && /did not match the expected pattern/i.test(msg)) {
             return 'Your passkey request data was invalid. Please refresh this page and try again.';
         }
-        return msg || ADVAPAFOLogin.messages.genericError;
+        // Only trust raw message text that came back from our own server response;
+        // arbitrary client-side/browser exceptions may contain technical details that
+        // should not be shown to the user.
+        if (err && err.fromServer && msg) {
+            return msg;
+        }
+        return ADVAPAFOLogin.messages.genericError;
     }
 
     function markLocalLastUsedNow() {
@@ -340,6 +346,12 @@
         }
     }
 
+    function serverError(message) {
+        var err = new Error(message);
+        err.fromServer = true;
+        return err;
+    }
+
     async function postForm(data) {
         var resp = await fetch(ADVAPAFOLogin.ajaxUrl, {
             method: 'POST',
@@ -357,7 +369,7 @@
         }
 
         if (!resp.ok) {
-            throw new Error((payload && payload.data && payload.data.message) || ADVAPAFOLogin.messages.genericError);
+            throw serverError((payload && payload.data && payload.data.message) || ADVAPAFOLogin.messages.genericError);
         }
 
         return payload;
@@ -394,7 +406,7 @@
         }
 
         if (!beginResp || !beginResp.success || !beginResp.data || !beginResp.data.options || !beginResp.data.token) {
-            throw new Error((beginResp && beginResp.data && beginResp.data.message) || ADVAPAFOLogin.messages.genericError);
+            throw serverError((beginResp && beginResp.data && beginResp.data.message) || ADVAPAFOLogin.messages.genericError);
         }
 
         return beginResp;
@@ -424,7 +436,7 @@
 
         var finishResp = await postForm(finishData);
         if (!finishResp || !finishResp.success || !finishResp.data || !finishResp.data.redirect) {
-            throw new Error((finishResp && finishResp.data && finishResp.data.message) || ADVAPAFOLogin.messages.genericError);
+            throw serverError((finishResp && finishResp.data && finishResp.data.message) || ADVAPAFOLogin.messages.genericError);
         }
 
         markLocalLastUsedNow();

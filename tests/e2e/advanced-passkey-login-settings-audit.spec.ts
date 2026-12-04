@@ -45,6 +45,9 @@ const SETTING_KEYS = [
   'advapafo_rate_limit_window',
   'advapafo_rate_limit_max_failures',
   'advapafo_rate_limit_lockout',
+  'advapafo_cross_origin_allowlist_enabled',
+  'advapafo_cross_origin_allowed_origins',
+  'advapafo_signal_api_enabled',
 ] as const;
 
 type SettingKey = (typeof SETTING_KEYS)[number];
@@ -122,6 +125,9 @@ add_action(
       'advapafo_rate_limit_window',
       'advapafo_rate_limit_max_failures',
       'advapafo_rate_limit_lockout',
+      'advapafo_cross_origin_allowlist_enabled',
+      'advapafo_cross_origin_allowed_origins',
+      'advapafo_signal_api_enabled',
     );
 
     if ( 'reset' === $action ) {
@@ -148,6 +154,9 @@ add_action(
       update_option( 'advapafo_rate_limit_window', 300 );
       update_option( 'advapafo_rate_limit_max_failures', 5 );
       update_option( 'advapafo_rate_limit_lockout', 900 );
+      update_option( 'advapafo_cross_origin_allowlist_enabled', 0 );
+      update_option( 'advapafo_cross_origin_allowed_origins', array() );
+      update_option( 'advapafo_signal_api_enabled', 0 );
     }
 
     $options = array();
@@ -239,11 +248,20 @@ async function openAdvancedTab(page: Page): Promise<void> {
   await expect(page.locator('input[name="advapafo_conditional_ui_enabled"]').first()).toBeVisible();
 }
 
-async function waitForAutosave(page: Page, trigger: () => Promise<void>): Promise<void> {
-  const responsePromise = page.waitForResponse(
-    (resp) => resp.url().includes('admin-ajax.php') && (resp.request().postData() || '').includes('action=advapafo_autosave_setting'),
-    { timeout: 15_000 },
-  );
+async function waitForAutosave(page: Page, optionName: string, trigger: () => Promise<void>): Promise<void> {
+  // Matching via resp.request().postData() is unreliable over CDP for multipart/form-data bodies
+  // (observed hangs even though the response itself arrives successfully), so match on the
+  // response's own JSON content instead. Matching a specific option_name (rather than any
+  // autosave-shaped response) avoids ambiguity when multiple fields are saved in quick succession.
+  const responsePromise = page.waitForResponse(async (resp) => {
+    if (!resp.url().includes('admin-ajax.php')) return false;
+    try {
+      const json = (await resp.json()) as { data?: { option_name?: string } };
+      return json?.data?.option_name === optionName;
+    } catch {
+      return false;
+    }
+  }, { timeout: 15_000 });
   await trigger();
   const response = await responsePromise;
   expect(response.ok(), 'autosave request should return 2xx').toBeTruthy();
@@ -255,7 +273,8 @@ async function setCheckbox(page: Page, selector: string, checked: boolean): Prom
   const checkbox = page.locator(selector).first();
   await expect(checkbox).toHaveCount(1);
   await expect(checkbox, `${selector} should be editable for this settings step`).toBeEnabled();
-  await waitForAutosave(page, async () => {
+  const optionName = await checkbox.evaluate((node) => (node as HTMLInputElement).name);
+  await waitForAutosave(page, optionName, async () => {
     await checkbox.evaluate((node, shouldCheck) => {
       const input = node as HTMLInputElement;
       input.checked = Boolean(shouldCheck);
@@ -266,7 +285,8 @@ async function setCheckbox(page: Page, selector: string, checked: boolean): Prom
 
 async function fillField(page: Page, selector: string, value: string): Promise<void> {
   const field = page.locator(selector).first();
-  await waitForAutosave(page, async () => {
+  const optionName = await field.evaluate((node) => (node as HTMLInputElement).name);
+  await waitForAutosave(page, optionName, async () => {
     await field.fill(value);
     await field.blur();
   });
@@ -274,7 +294,8 @@ async function fillField(page: Page, selector: string, value: string): Promise<v
 
 async function selectField(page: Page, selector: string, value: string): Promise<void> {
   const field = page.locator(selector).first();
-  await waitForAutosave(page, async () => {
+  const optionName = await field.evaluate((node) => (node as HTMLSelectElement).name);
+  await waitForAutosave(page, optionName, async () => {
     await field.selectOption(value);
   });
 }
@@ -331,8 +352,8 @@ test.describe('advanced-passkey-login comprehensive settings audit', () => {
       }
     }
 
-    await waitForAutosave(page, () => page.locator('input[name="advapafo_eligible_roles[]"][value="administrator"]').setChecked(true, { force: true }));
-    await waitForAutosave(page, () => page.locator('input[name="advapafo_eligible_roles[]"][value="editor"]').setChecked(true, { force: true }));
+    await waitForAutosave(page, 'advapafo_eligible_roles', () => page.locator('input[name="advapafo_eligible_roles[]"][value="administrator"]').setChecked(true, { force: true }));
+    await waitForAutosave(page, 'advapafo_eligible_roles', () => page.locator('input[name="advapafo_eligible_roles[]"][value="editor"]').setChecked(true, { force: true }));
     await page.locator('input[name="advapafo_eligible_roles[]"][value="subscriber"]').setChecked(false, { force: true }).catch(() => undefined);
     await fillField(page, 'input[name="advapafo_max_passkeys_per_user"]', '3');
     await selectField(page, 'select[name="advapafo_user_verification"]', 'preferred');
@@ -386,6 +407,16 @@ test.describe('advanced-passkey-login comprehensive settings audit', () => {
     await validateSetting('advapafo_rate_limit_window', () => expectOption(advancedOptions, 'advapafo_rate_limit_window', '456'));
     await validateSetting('advapafo_rate_limit_max_failures', () => expectOption(advancedOptions, 'advapafo_rate_limit_max_failures', '7'));
     await validateSetting('advapafo_rate_limit_lockout', () => expectOption(advancedOptions, 'advapafo_rate_limit_lockout', '890'));
+
+    await setCheckbox(page, 'input[name="advapafo_cross_origin_allowlist_enabled"]', true);
+    await fillField(page, 'textarea[name="advapafo_cross_origin_allowed_origins"]', 'https://partner-site.example.com');
+    await setCheckbox(page, 'input[name="advapafo_signal_api_enabled"]', true);
+
+    const crossOriginAndSignalOptions = (await requestAuditState(page)).options;
+
+    await validateSetting('advapafo_cross_origin_allowlist_enabled', () => expectOption(crossOriginAndSignalOptions, 'advapafo_cross_origin_allowlist_enabled', '1'));
+    await validateSetting('advapafo_cross_origin_allowed_origins', () => expectOption(crossOriginAndSignalOptions, 'advapafo_cross_origin_allowed_origins', ['https://partner-site.example.com']));
+    await validateSetting('advapafo_signal_api_enabled', () => expectOption(crossOriginAndSignalOptions, 'advapafo_signal_api_enabled', '1'));
 
     await page.goto('/wp-login.php');
     await expect(page.locator(SELECTORS.loginSeparator), 'OR separator should stay hidden after saving show_separator=false').toHaveCount(0);

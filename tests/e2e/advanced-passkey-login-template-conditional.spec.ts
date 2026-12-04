@@ -214,10 +214,18 @@ async function setConditionalUi(page: Page, enabled: boolean): Promise<void> {
 
   const toggle = page.locator(SELECTORS.conditionalToggle).first();
   await expect(toggle).toBeVisible();
-  const responsePromise = page.waitForResponse(
-    (resp) => resp.url().includes('admin-ajax.php') && (resp.request().postData() || '').includes('action=advapafo_autosave_setting'),
-    { timeout: 15_000 },
-  );
+  // Matching via resp.request().postData() is unreliable over CDP for multipart/form-data bodies
+  // (observed hangs even though the response itself arrives successfully), so match on the
+  // response's own JSON content instead.
+  const responsePromise = page.waitForResponse(async (resp) => {
+    if (!resp.url().includes('admin-ajax.php')) return false;
+    try {
+      const json = (await resp.json()) as { data?: { option_name?: string } };
+      return json?.data?.option_name === 'advapafo_conditional_ui_enabled';
+    } catch {
+      return false;
+    }
+  }, { timeout: 15_000 });
   await toggle.evaluate((node, shouldEnable) => {
     const input = node as HTMLInputElement;
     input.checked = Boolean(shouldEnable);
