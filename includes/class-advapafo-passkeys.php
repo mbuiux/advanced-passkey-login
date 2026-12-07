@@ -723,6 +723,22 @@ class ADVAPAFO_Passkeys {
 					</div>
 				<?php endif; ?>
 
+				<div id="advapafo-revoke-confirm-modal" class="advapafo-modal" style="display:none;" aria-hidden="true">
+					<div class="advapafo-modal__backdrop"></div>
+					<div class="advapafo-modal__dialog" role="alertdialog" aria-modal="true" aria-labelledby="advapafo-revoke-confirm-title">
+						<div class="advapafo-modal__header">
+							<h3 id="advapafo-revoke-confirm-title"><?php esc_html_e( 'Revoke Passkey', 'advanced-passkey-login' ); ?></h3>
+						</div>
+						<div class="advapafo-modal__body">
+							<p class="advapafo-profile-tip"><?php esc_html_e( 'Revoke this passkey? You will need to re-register to use it again.', 'advanced-passkey-login' ); ?></p>
+						</div>
+						<div class="advapafo-modal__footer">
+							<button type="button" class="advapafo-profile-btn advapafo-profile-btn--subtle" id="advapafo-revoke-confirm-cancel"><?php esc_html_e( 'Cancel', 'advanced-passkey-login' ); ?></button>
+							<button type="button" class="advapafo-profile-btn" id="advapafo-revoke-confirm-ok"><?php esc_html_e( 'Revoke', 'advanced-passkey-login' ); ?></button>
+						</div>
+					</div>
+				</div>
+
 				<div class="advapafo-profile-register-row">
 					<div class="advapafo-profile-register-header">
 						<span class="advapafo-profile-register-title"><?php esc_html_e( 'Register new passkey', 'advanced-passkey-login' ); ?></span>

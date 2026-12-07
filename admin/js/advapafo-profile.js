@@ -368,6 +368,52 @@
         await openStepUpModal();
     }
 
+    function openRevokeConfirmModal() {
+        var modal = document.getElementById('advapafo-revoke-confirm-modal');
+        var cancelBtn = document.getElementById('advapafo-revoke-confirm-cancel');
+        var okBtn = document.getElementById('advapafo-revoke-confirm-ok');
+
+        if (!modal || !cancelBtn || !okBtn) {
+            return Promise.resolve(window.confirm(ADVAPAFOProfile.messages.confirmRevoke));
+        }
+
+        modal.style.display = '';
+        modal.setAttribute('aria-hidden', 'false');
+
+        return new Promise(function (resolve) {
+            var cleaned = false;
+
+            function cleanup() {
+                if (cleaned) return;
+                cleaned = true;
+                cancelBtn.removeEventListener('click', onCancel);
+                okBtn.removeEventListener('click', onOk);
+            }
+
+            function closeModal() {
+                modal.style.display = 'none';
+                modal.setAttribute('aria-hidden', 'true');
+            }
+
+            function onCancel(e) {
+                e.preventDefault();
+                cleanup();
+                closeModal();
+                resolve(false);
+            }
+
+            function onOk(e) {
+                e.preventDefault();
+                cleanup();
+                closeModal();
+                resolve(true);
+            }
+
+            cancelBtn.addEventListener('click', onCancel);
+            okBtn.addEventListener('click', onOk);
+        });
+    }
+
     // ── Register ────────────────────────────────────────────────────────────
 
     async function registerPasskey(context) {
@@ -531,9 +577,10 @@
 
         // Revoke buttons
         document.querySelectorAll('.advapafo-passkey-revoke').forEach(function (btn) {
-            btn.addEventListener('click', function (e) {
+            btn.addEventListener('click', async function (e) {
                 e.preventDefault();
-                if (!window.confirm(ADVAPAFOProfile.messages.confirmRevoke)) return;
+                var confirmed = await openRevokeConfirmModal();
+                if (!confirmed) return;
                 var row = btn.closest('tr');
                 if (!row) return;
                 btn.disabled = true;
