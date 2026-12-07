@@ -713,15 +713,20 @@ class ADVAPAFO_Passkeys {
 							</div>
 							<div class="advapafo-modal__body">
 								<p class="advapafo-profile-tip"><?php esc_html_e( 'For your security, verify your identity before adding a new passkey.', 'advanced-passkey-login' ); ?></p>
-								<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-passkey-btn"><?php esc_html_e( 'Verify with Passkey', 'advanced-passkey-login' ); ?></button>
-								<p class="advapafo-profile-tip"><?php esc_html_e( 'Or enter your account password:', 'advanced-passkey-login' ); ?></p>
-								<label for="advapafo-stepup-password" class="screen-reader-text"><?php esc_html_e( 'Account password', 'advanced-passkey-login' ); ?></label>
-								<input type="password" id="advapafo-stepup-password" class="advapafo-profile-label-input" autocomplete="current-password" placeholder="<?php esc_attr_e( 'Account password', 'advanced-passkey-login' ); ?>" />
+								<div id="advapafo-stepup-passkey-section">
+									<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-passkey-btn"><?php esc_html_e( 'Verify with Passkey', 'advanced-passkey-login' ); ?></button>
+									<p class="advapafo-profile-tip"><a href="#" id="advapafo-stepup-use-password-link"><?php esc_html_e( 'Or verify with password', 'advanced-passkey-login' ); ?></a></p>
+								</div>
+								<div id="advapafo-stepup-password-section" style="display:none;">
+									<label for="advapafo-stepup-password" class="screen-reader-text"><?php esc_html_e( 'Account password', 'advanced-passkey-login' ); ?></label>
+									<input type="password" id="advapafo-stepup-password" class="advapafo-profile-label-input" autocomplete="current-password" placeholder="<?php esc_attr_e( 'Account password', 'advanced-passkey-login' ); ?>" />
+									<p class="advapafo-profile-tip"><a href="#" id="advapafo-stepup-use-passkey-link"><?php esc_html_e( 'Or verify with passkey', 'advanced-passkey-login' ); ?></a></p>
+								</div>
 								<p id="advapafo-stepup-status" class="advapafo-inline-message" role="status" aria-live="polite" style="display:none;"></p>
 							</div>
 							<div class="advapafo-modal__footer">
 								<button type="button" class="advapafo-profile-btn advapafo-profile-btn--subtle" id="advapafo-stepup-cancel"><?php esc_html_e( 'Cancel', 'advanced-passkey-login' ); ?></button>
-								<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-submit"><?php esc_html_e( 'Continue', 'advanced-passkey-login' ); ?></button>
+								<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-submit" style="display:none;"><?php esc_html_e( 'Continue', 'advanced-passkey-login' ); ?></button>
 							</div>
 						</div>
 					</div>

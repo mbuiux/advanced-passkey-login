@@ -414,16 +414,42 @@
         var submitBtn = document.getElementById('advapafo-stepup-submit');
         var passwordInput = document.getElementById('advapafo-stepup-password');
         var passkeyBtn = document.getElementById('advapafo-stepup-passkey-btn');
+        var passkeySection = document.getElementById('advapafo-stepup-passkey-section');
+        var passwordSection = document.getElementById('advapafo-stepup-password-section');
+        var usePasswordLink = document.getElementById('advapafo-stepup-use-password-link');
+        var usePasskeyLink = document.getElementById('advapafo-stepup-use-passkey-link');
 
         if (!modal || !cancelBtn || !submitBtn || !passwordInput) {
             return Promise.reject(new Error(ADVAPAFOProfile.messages.reauthFailed || 'Verification failed. Please try again.'));
+        }
+
+        var passkeyAvailable = !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.get);
+
+        function showPasskeyView() {
+            if (passkeySection) passkeySection.style.display = '';
+            if (passwordSection) passwordSection.style.display = 'none';
+            submitBtn.style.display = 'none';
+            setStepUpStatus('', false);
+        }
+
+        function showPasswordView() {
+            if (passkeySection) passkeySection.style.display = 'none';
+            if (passwordSection) passwordSection.style.display = '';
+            submitBtn.style.display = '';
+            setStepUpStatus('', false);
+            passwordInput.focus();
         }
 
         setStepUpStatus('', false);
         passwordInput.value = '';
         modal.style.display = '';
         modal.setAttribute('aria-hidden', 'false');
-        passwordInput.focus();
+
+        if (passkeyAvailable && passkeySection) {
+            showPasskeyView();
+        } else {
+            showPasswordView();
+        }
 
         return new Promise(function (resolve, reject) {
             var cleaned = false;
@@ -434,6 +460,18 @@
                 cancelBtn.removeEventListener('click', onCancel);
                 submitBtn.removeEventListener('click', onSubmit);
                 passwordInput.removeEventListener('keydown', onKeydown);
+                if (usePasswordLink) usePasswordLink.removeEventListener('click', onUsePasswordLink);
+                if (usePasskeyLink) usePasskeyLink.removeEventListener('click', onUsePasskeyLink);
+            }
+
+            function onUsePasswordLink(e) {
+                e.preventDefault();
+                showPasswordView();
+            }
+
+            function onUsePasskeyLink(e) {
+                e.preventDefault();
+                showPasskeyView();
             }
 
             function onCancel(e) {
@@ -498,6 +536,8 @@
             submitBtn.addEventListener('click', onSubmit);
             passwordInput.addEventListener('keydown', onKeydown);
             if (passkeyBtn) passkeyBtn.addEventListener('click', onPasskeyClick);
+            if (usePasswordLink) usePasswordLink.addEventListener('click', onUsePasswordLink);
+            if (usePasskeyLink) usePasskeyLink.addEventListener('click', onUsePasskeyLink);
         });
     }
 
