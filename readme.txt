@@ -2,7 +2,7 @@
 Contributors: wppasskey, mbuiux
 Tags: passkeys, webauthn, passwordless, login, security
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 1.3.0
 Requires PHP: 8.0
 License: GPLv2 or later
