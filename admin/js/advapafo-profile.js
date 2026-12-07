@@ -223,6 +223,22 @@
         }
     }
 
+    // Only reports false when the browser affirmatively says it has neither a
+    // platform authenticator nor hybrid/cross-device support; anything unknown
+    // (older browsers, no capability object, errors) stays permissive.
+    async function hasPasskeyCreationCapability() {
+        if (typeof window.PublicKeyCredential.getClientCapabilities !== 'function') {
+            return true;
+        }
+
+        try {
+            var capabilities = await window.PublicKeyCredential.getClientCapabilities();
+            return !capabilities || capabilities.passkeyPlatformAuthenticator !== false;
+        } catch (e) {
+            return true;
+        }
+    }
+
     // ── AJAX ────────────────────────────────────────────────────────────────
 
     async function postForm(data) {
@@ -365,18 +381,31 @@
                 return;
             }
 
-            registerButtons.forEach(function (registerBtn) {
-                registerBtn.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    var context = getRegisterContext(registerBtn);
-                    registerBtn.disabled = true;
-                    registerPasskey(context)
-                        .catch(function (err) {
-                            setMessage(context.messageNode, toFriendlyErrorMessage(err), true);
-                        })
-                        .finally(function () {
-                            registerBtn.disabled = false;
-                        });
+            registerButtons.forEach(function (btn) { btn.disabled = true; });
+
+            hasPasskeyCreationCapability().then(function (supported) {
+                if (!supported) {
+                    registerButtons.forEach(function (btn) {
+                        var context = getRegisterContext(btn);
+                        setMessage(context.messageNode, ADVAPAFOProfile.messages.notSupported, true);
+                    });
+                    return;
+                }
+
+                registerButtons.forEach(function (registerBtn) {
+                    registerBtn.disabled = false;
+                    registerBtn.addEventListener('click', function (e) {
+                        e.preventDefault();
+                        var context = getRegisterContext(registerBtn);
+                        registerBtn.disabled = true;
+                        registerPasskey(context)
+                            .catch(function (err) {
+                                setMessage(context.messageNode, toFriendlyErrorMessage(err), true);
+                            })
+                            .finally(function () {
+                                registerBtn.disabled = false;
+                            });
+                    });
                 });
             });
         }
