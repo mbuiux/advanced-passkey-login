@@ -629,10 +629,12 @@ class ADVAPAFO_Passkeys {
 			'advapafo-login',
 			'ADVAPAFOLogin',
 			array(
-				'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
-				'nonce'         => wp_create_nonce( 'advapafo_login' ),
-				'conditionalUi' => $conditional_ui_enabled,
-				'messages'      => array(
+				'ajaxUrl'          => admin_url( 'admin-ajax.php' ),
+				'nonce'            => wp_create_nonce( 'advapafo_login' ),
+				'conditionalUi'    => $conditional_ui_enabled,
+				'rpId'             => $this->get_rp_id(),
+				'signalApiEnabled' => (bool) advapafo_get_setting( 'signal_api_enabled', false ),
+				'messages'         => array(
 					'notSupported'            => __( 'Passkeys are unavailable here. Use HTTPS (or localhost) in a passkey-capable browser, or sign in with your password.', 'advanced-passkey-login' ),
 					'genericError'            => __( 'Passkey sign-in failed. Please try again or use your password.', 'advanced-passkey-login' ),
 					'signingIn'               => __( 'Signing in…', 'advanced-passkey-login' ),
@@ -1507,7 +1509,13 @@ class ADVAPAFO_Passkeys {
 				$this->record_failure( 'login_finish_cred', $cred_hash );
 			}
 			$this->log_event( 'login_credential_mismatch', array( 'hash' => $cred_hash ) );
-			wp_send_json_error( array( 'message' => 'Passkey sign-in failed.' ), 400 );
+			wp_send_json_error(
+				array(
+					'message' => 'Passkey sign-in failed.',
+					'code'    => 'credential_not_found',
+				),
+				400
+			);
 		}
 
 		if ( $this->is_locked_out( 'login_finish_user', (int) $cred->user_id ) ) {
@@ -1654,7 +1662,20 @@ class ADVAPAFO_Passkeys {
 				admin_url()
 			);
 
-			wp_send_json_success( array( 'redirect' => $redirect ) );
+			wp_send_json_success(
+				array(
+					'redirect' => $redirect,
+					'signal'   => (bool) advapafo_get_setting( 'signal_api_enabled', false )
+						? array(
+							'rpId'                => $this->get_rp_id(),
+							'userHandle'          => $this->encode_b64url( 'wp-user-' . (string) $user->ID ),
+							'userName'            => (string) $user->user_login,
+							'displayName'         => (string) $user->display_name,
+							'activeCredentialIds' => wp_list_pluck( $this->get_user_credentials_meta( (int) $user->ID ), 'credential_id' ),
+						)
+						: null,
+				)
+			);
 
 		} catch ( \Throwable $e ) {
 			$failed_user_id = (int) $cred->user_id;

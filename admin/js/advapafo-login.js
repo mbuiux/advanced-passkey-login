@@ -346,10 +346,69 @@
         }
     }
 
-    function serverError(message) {
+    function serverError(message, code) {
         var err = new Error(message);
         err.fromServer = true;
+        if (code) {
+            err.code = code;
+        }
         return err;
+    }
+
+    // ── WebAuthn Signal API ─────────────────────────────────────────────────
+    // Keeps the platform authenticator/password manager's view of this
+    // account's credentials and profile details in sync with the server.
+    // Per https://developer.chrome.com/docs/identity/webauthn-signal-api,
+    // signalAllAcceptedCredentials/signalCurrentUserDetails should fire on every
+    // sign-in, and signalUnknownCredential when sign-in fails because the
+    // submitted credential does not exist on the server.
+
+    function signalUnknownCredential(rpId, credentialId) {
+        if (!ADVAPAFOLogin.signalApiEnabled || !rpId || !credentialId || !window.PublicKeyCredential || typeof window.PublicKeyCredential.signalUnknownCredential !== 'function') {
+            return;
+        }
+
+        try {
+            window.PublicKeyCredential.signalUnknownCredential({
+                rpId: rpId,
+                credentialId: credentialId,
+            }).catch(function () {
+                // Best-effort only; the authenticator may not support this signal.
+            });
+        } catch (e) {
+            // No-op: unsupported browsers should not block the login flow.
+        }
+    }
+
+    function signalOnSuccessfulSignIn(signal) {
+        if (!ADVAPAFOLogin.signalApiEnabled || !signal || !window.PublicKeyCredential || !signal.rpId || !signal.userHandle) {
+            return;
+        }
+
+        if (typeof window.PublicKeyCredential.signalAllAcceptedCredentials === 'function' && Array.isArray(signal.activeCredentialIds)) {
+            try {
+                window.PublicKeyCredential.signalAllAcceptedCredentials({
+                    rpId: signal.rpId,
+                    userId: signal.userHandle,
+                    allAcceptedCredentialIds: signal.activeCredentialIds,
+                }).catch(function () { /* best-effort */ });
+            } catch (e) {
+                // No-op.
+            }
+        }
+
+        if (typeof window.PublicKeyCredential.signalCurrentUserDetails === 'function') {
+            try {
+                window.PublicKeyCredential.signalCurrentUserDetails({
+                    rpId: signal.rpId,
+                    userId: signal.userHandle,
+                    name: signal.userName,
+                    displayName: signal.displayName,
+                }).catch(function () { /* best-effort */ });
+            } catch (e) {
+                // No-op.
+            }
+        }
     }
 
     async function postForm(data) {
@@ -369,7 +428,7 @@
         }
 
         if (!resp.ok) {
-            throw serverError((payload && payload.data && payload.data.message) || ADVAPAFOLogin.messages.genericError);
+            throw serverError((payload && payload.data && payload.data.message) || ADVAPAFOLogin.messages.genericError, payload && payload.data && payload.data.code);
         }
 
         return payload;
@@ -414,12 +473,13 @@
 
     async function finishLoginRequest(credential, token) {
         var credentialJson = toValidatedAssertionJson(credential);
+        var submittedId = credentialJson ? credentialJson.rawId : bufferToB64url(credential.rawId);
 
         var finishData = new FormData();
         finishData.append('action',            'advapafo_finish_login');
         finishData.append('nonce',             ADVAPAFOLogin.nonce);
         finishData.append('token',             token);
-        finishData.append('id',                credentialJson ? credentialJson.rawId : bufferToB64url(credential.rawId));
+        finishData.append('id',                submittedId);
         finishData.append('clientDataJSON',    credentialJson ? credentialJson.response.clientDataJSON : bufferToB64url(credential.response.clientDataJSON));
         finishData.append('authenticatorData', credentialJson ? credentialJson.response.authenticatorData : bufferToB64url(credential.response.authenticatorData));
         finishData.append('signature',         credentialJson ? credentialJson.response.signature : bufferToB64url(credential.response.signature));
@@ -434,10 +494,21 @@
             finishData.append('redirect_to', redirectTo);
         }
 
-        var finishResp = await postForm(finishData);
+        var finishResp;
+        try {
+            finishResp = await postForm(finishData);
+        } catch (err) {
+            if (err && err.code === 'credential_not_found') {
+                signalUnknownCredential(ADVAPAFOLogin.rpId, submittedId);
+            }
+            throw err;
+        }
+
         if (!finishResp || !finishResp.success || !finishResp.data || !finishResp.data.redirect) {
             throw serverError((finishResp && finishResp.data && finishResp.data.message) || ADVAPAFOLogin.messages.genericError);
         }
+
+        signalOnSuccessfulSignIn(finishResp.data.signal);
 
         markLocalLastUsedNow();
         return finishResp.data.redirect;
