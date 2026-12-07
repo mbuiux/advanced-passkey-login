@@ -258,15 +258,121 @@
         }
 
         if (!resp.ok) {
-            throw new Error((payload && payload.data && payload.data.message) || ADVAPAFOProfile.messages.failed);
+            var error = new Error((payload && payload.data && payload.data.message) || ADVAPAFOProfile.messages.failed);
+            if (payload && payload.data && payload.data.code) {
+                error.code = String(payload.data.code);
+            }
+            throw error;
         }
 
         return payload;
     }
 
+    // ── Registration step-up (password re-confirmation) ────────────────────
+
+    function setStepUpStatus(text, isError) {
+        var node = document.getElementById('advapafo-stepup-status');
+        if (!node) return;
+        node.textContent = text || '';
+        node.classList.toggle('advapafo-msg-error', !!isError);
+        node.classList.toggle('advapafo-msg-success', !isError && !!text);
+        node.style.display = text ? '' : 'none';
+    }
+
+    function closeStepUpModal() {
+        var modal = document.getElementById('advapafo-stepup-modal');
+        if (!modal) return;
+        modal.style.display = 'none';
+        modal.setAttribute('aria-hidden', 'true');
+    }
+
+    function openStepUpModal() {
+        var modal = document.getElementById('advapafo-stepup-modal');
+        var cancelBtn = document.getElementById('advapafo-stepup-cancel');
+        var submitBtn = document.getElementById('advapafo-stepup-submit');
+        var passwordInput = document.getElementById('advapafo-stepup-password');
+
+        if (!modal || !cancelBtn || !submitBtn || !passwordInput) {
+            return Promise.reject(new Error(ADVAPAFOProfile.messages.reauthFailed || 'Verification failed. Please try again.'));
+        }
+
+        setStepUpStatus('', false);
+        passwordInput.value = '';
+        modal.style.display = '';
+        modal.setAttribute('aria-hidden', 'false');
+        passwordInput.focus();
+
+        return new Promise(function (resolve, reject) {
+            var cleaned = false;
+
+            function cleanup() {
+                if (cleaned) return;
+                cleaned = true;
+                cancelBtn.removeEventListener('click', onCancel);
+                submitBtn.removeEventListener('click', onSubmit);
+                passwordInput.removeEventListener('keydown', onKeydown);
+            }
+
+            function onCancel(e) {
+                e.preventDefault();
+                cleanup();
+                closeStepUpModal();
+                reject(new Error(ADVAPAFOProfile.messages.reauthCancelled || 'Verification is required to continue.'));
+            }
+
+            async function onSubmit(e) {
+                e.preventDefault();
+                var password = String(passwordInput.value || '').trim();
+                if (!password) {
+                    setStepUpStatus(ADVAPAFOProfile.messages.reauthFailed || 'Verification failed. Please try again.', true);
+                    return;
+                }
+
+                submitBtn.disabled = true;
+                try {
+                    var data = new FormData();
+                    data.append('action', 'advapafo_verify_registration_step_up');
+                    data.append('nonce', ADVAPAFOProfile.nonce);
+                    data.append('password', password);
+
+                    var resp = await postForm(data);
+                    ADVAPAFOProfile.registrationStepUpRequired = false;
+                    cleanup();
+                    closeStepUpModal();
+                    resolve((resp && resp.data && resp.data.message) || ADVAPAFOProfile.messages.reauthSuccess);
+                } catch (err) {
+                    setStepUpStatus((err && err.message) || ADVAPAFOProfile.messages.reauthFailed || 'Verification failed. Please try again.', true);
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            }
+
+            function onKeydown(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitBtn.click();
+                }
+            }
+
+            cancelBtn.addEventListener('click', onCancel);
+            submitBtn.addEventListener('click', onSubmit);
+            passwordInput.addEventListener('keydown', onKeydown);
+        });
+    }
+
+    async function ensureRegistrationStepUpVerified() {
+        if (!ADVAPAFOProfile.registrationStepUpRequired) {
+            return;
+        }
+
+        await openStepUpModal();
+    }
+
     // ── Register ────────────────────────────────────────────────────────────
 
     async function registerPasskey(context) {
+        await ensureRegistrationStepUpVerified();
+
         var labelInput = context && context.labelInput ? context.labelInput : null;
         var label = labelInput ? labelInput.value.trim() : '';
         var messageNode = context && context.messageNode ? context.messageNode : null;
@@ -277,7 +383,20 @@
         beginData.append('action', 'advapafo_begin_registration');
         beginData.append('nonce',  ADVAPAFOProfile.nonce);
 
-        var beginResp = await postForm(beginData);
+        var beginResp;
+        try {
+            beginResp = await postForm(beginData);
+        } catch (err) {
+            // Server re-validated and found the session stale after all (e.g. the
+            // page was left open past the step-up TTL); prompt once and retry.
+            if (err && err.code === 'step_up_required') {
+                await openStepUpModal();
+                beginResp = await postForm(beginData);
+            } else {
+                throw err;
+            }
+        }
+
         if (!beginResp || !beginResp.success) {
             var errMsg = (beginResp && beginResp.data && beginResp.data.message) || ADVAPAFOProfile.messages.failed;
             // Surface "limit reached" message specifically

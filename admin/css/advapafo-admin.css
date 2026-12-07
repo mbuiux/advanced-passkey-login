@@ -1963,3 +1963,76 @@ body.login #advapafo-passkey-login-message {
     border-left-color: #2271b1;
     background: #eef6fc;
 }
+
+.advapafo-msg-error {
+    color: #b91c1c;
+}
+
+.advapafo-msg-success {
+    color: var(--advapafo-success);
+}
+
+.advapafo-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.advapafo-modal__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(17, 24, 32, 0.58);
+    backdrop-filter: blur(2px);
+}
+
+.advapafo-modal__dialog {
+    position: relative;
+    width: min(480px, calc(100vw - 40px));
+    background: var(--advapafo-card);
+    border: 1px solid var(--advapafo-border);
+    border-radius: var(--advapafo-radius);
+    box-shadow: var(--advapafo-shadow);
+    overflow: hidden;
+}
+
+.advapafo-modal__header,
+.advapafo-modal__body,
+.advapafo-modal__footer {
+    padding: 18px 20px;
+}
+
+.advapafo-modal__header {
+    border-bottom: 1px solid var(--advapafo-border);
+    background: linear-gradient(145deg, #fff, var(--advapafo-muted-bg));
+}
+
+.advapafo-modal__header h3 {
+    margin: 0;
+    font-size: 18px;
+    color: var(--advapafo-ink);
+}
+
+.advapafo-modal__body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.advapafo-modal__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid var(--advapafo-border);
+    background: #fff;
+}
+
+.advapafo-profile-btn--subtle {
+    background: transparent !important;
+    color: var(--advapafo-ink-soft) !important;
+    border: 1px solid var(--advapafo-border-strong) !important;
+    box-shadow: none !important;
+}

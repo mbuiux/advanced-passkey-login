@@ -60,6 +60,7 @@ class ADVAPAFO_Passkeys {
 	const DEFAULT_MAX_PASSKEYS                  = 0;
 	const LAST_USED_PILL_DEFAULT_FRESHNESS_DAYS = 90;
 	const USER_META_LAST_PASSKEY_LOGIN          = 'advapafo_last_passkey_login_at';
+	const USER_META_REGISTRATION_STEP_UP        = 'advapafo_registration_stepup_verified_at';
 
 	// ──────────────────────────────────────────────────────────
 	// Boot
@@ -154,6 +155,7 @@ class ADVAPAFO_Passkeys {
 		add_action( 'wp_ajax_advapafo_begin_registration', array( $this, 'ajax_begin_registration' ) );
 		add_action( 'wp_ajax_advapafo_finish_registration', array( $this, 'ajax_finish_registration' ) );
 		add_action( 'wp_ajax_advapafo_revoke_credential', array( $this, 'ajax_revoke_credential' ) );
+		add_action( 'wp_ajax_advapafo_verify_registration_step_up', array( $this, 'ajax_verify_registration_step_up' ) );
 
 		// AJAX — public + authenticated (login).
 		add_action( 'wp_ajax_nopriv_advapafo_begin_login', array( $this, 'ajax_begin_login' ) );
@@ -586,15 +588,16 @@ class ADVAPAFO_Passkeys {
 			'advapafo-profile',
 			'ADVAPAFOProfile',
 			array(
-				'ajaxUrl'             => admin_url( 'admin-ajax.php' ),
-				'nonce'               => wp_create_nonce( 'advapafo_profile' ),
-				'rpId'                => $this->get_rp_id(),
-				'userHandle'          => $this->encode_b64url( 'wp-user-' . (string) $screen_uid ),
-				'userName'            => (string) $target_user->user_login,
-				'displayName'         => (string) $target_user->display_name,
-				'activeCredentialIds' => wp_list_pluck( $this->get_user_credentials_meta( $screen_uid ), 'credential_id' ),
-				'signalApiEnabled'    => ( (int) $current_uid === (int) $screen_uid ) && (bool) advapafo_get_setting( 'signal_api_enabled', false ),
-				'messages'            => array(
+				'ajaxUrl'                    => admin_url( 'admin-ajax.php' ),
+				'nonce'                      => wp_create_nonce( 'advapafo_profile' ),
+				'rpId'                       => $this->get_rp_id(),
+				'userHandle'                 => $this->encode_b64url( 'wp-user-' . (string) $screen_uid ),
+				'userName'                   => (string) $target_user->user_login,
+				'displayName'                => (string) $target_user->display_name,
+				'activeCredentialIds'        => wp_list_pluck( $this->get_user_credentials_meta( $screen_uid ), 'credential_id' ),
+				'signalApiEnabled'           => ( (int) $current_uid === (int) $screen_uid ) && (bool) advapafo_get_setting( 'signal_api_enabled', false ),
+				'registrationStepUpRequired' => ( (int) $current_uid === (int) $screen_uid ) && $this->is_registration_step_up_required( $target_user ),
+				'messages'                   => array(
 					'labelPlaceholder' => __( 'e.g. iPhone 15, YubiKey 5', 'advanced-passkey-login' ),
 					'starting'         => __( 'Starting passkey registration…', 'advanced-passkey-login' ),
 					'success'          => __( 'Passkey registered successfully.', 'advanced-passkey-login' ),
@@ -604,6 +607,9 @@ class ADVAPAFO_Passkeys {
 					'confirmRevoke'    => __( 'Revoke this passkey? You will need to re-register to use it again.', 'advanced-passkey-login' ),
 					'revokeFailed'     => __( 'Failed to revoke passkey.', 'advanced-passkey-login' ),
 					'limitReached'     => __( 'You have reached the maximum number of passkeys. Revoke an existing one to add a new one.', 'advanced-passkey-login' ),
+					'reauthFailed'     => __( 'Verification failed. Please try again.', 'advanced-passkey-login' ),
+					'reauthSuccess'    => __( 'Verification complete. You can now add a new passkey.', 'advanced-passkey-login' ),
+					'reauthCancelled'  => __( 'Verification is required to continue adding a passkey.', 'advanced-passkey-login' ),
 				),
 			)
 		);
@@ -695,6 +701,27 @@ class ADVAPAFO_Passkeys {
 			</div>
 
 			<div class="advapafo-profile-card">
+
+				<?php if ( (int) get_current_user_id() === (int) $user->ID ) : ?>
+					<div id="advapafo-stepup-modal" class="advapafo-modal" style="display:none;" aria-hidden="true">
+						<div class="advapafo-modal__backdrop"></div>
+						<div class="advapafo-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="advapafo-stepup-modal-title">
+							<div class="advapafo-modal__header">
+								<h3 id="advapafo-stepup-modal-title"><?php esc_html_e( 'Verify Your Identity', 'advanced-passkey-login' ); ?></h3>
+							</div>
+							<div class="advapafo-modal__body">
+								<p class="advapafo-profile-tip"><?php esc_html_e( 'For your security, confirm your account password before adding a new passkey.', 'advanced-passkey-login' ); ?></p>
+								<label for="advapafo-stepup-password"><?php esc_html_e( 'Account password', 'advanced-passkey-login' ); ?></label>
+								<input type="password" id="advapafo-stepup-password" class="advapafo-profile-label-input" autocomplete="current-password" />
+								<p id="advapafo-stepup-status" class="advapafo-inline-message" role="status" aria-live="polite" style="display:none;"></p>
+							</div>
+							<div class="advapafo-modal__footer">
+								<button type="button" class="advapafo-profile-btn advapafo-profile-btn--subtle" id="advapafo-stepup-cancel"><?php esc_html_e( 'Cancel', 'advanced-passkey-login' ); ?></button>
+								<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-submit"><?php esc_html_e( 'Continue', 'advanced-passkey-login' ); ?></button>
+							</div>
+						</div>
+					</div>
+				<?php endif; ?>
 
 				<div class="advapafo-profile-register-row">
 					<div class="advapafo-profile-register-header">
@@ -823,6 +850,19 @@ class ADVAPAFO_Passkeys {
 			wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
 		}
 
+		// Require a fresh password confirmation before registering a passkey on a
+		// stale session, so a hijacked/stolen session cookie can't silently plant
+		// a persistent passkey on the account.
+		if ( $this->is_registration_step_up_required( $user ) ) {
+			wp_send_json_error(
+				array(
+					'code'    => 'step_up_required',
+					'message' => __( 'For security, please confirm your password before adding a new passkey.', 'advanced-passkey-login' ),
+				),
+				403
+			);
+		}
+
 		// Enforce per-user passkey cap.
 		$max   = $this->get_max_passkeys_per_user( $user );
 		$count = $this->count_user_credentials( (int) $user->ID );
@@ -872,6 +912,53 @@ class ADVAPAFO_Passkeys {
 			$this->log_event( 'registration_begin_failed', array( 'message' => $e->getMessage() ) );
 			wp_send_json_error( array( 'message' => 'Could not start passkey registration.' ), 500 );
 		}
+	}
+
+	// ──────────────────────────────────────────────────────────
+	// AJAX: Registration Step-Up Verification
+	// ──────────────────────────────────────────────────────────
+
+	/**
+	 * Verify the current user's account password to clear the registration
+	 * step-up requirement for a short time, so they can proceed with adding
+	 * a new passkey on an otherwise stale session.
+	 */
+	public function ajax_verify_registration_step_up(): void {
+		if ( ! $this->is_post_request() ) {
+			wp_send_json_error( array( 'message' => 'Invalid request method.' ), 405 );
+		}
+
+		if ( ! is_user_logged_in() ) {
+			wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+		}
+
+		$ip = $this->get_client_ip();
+		if ( $this->is_locked_out( 'stepup_ip', $ip ) ) {
+			wp_send_json_error( array( 'message' => 'Too many attempts. Please wait and try again.' ), 429 );
+		}
+
+		if ( ! check_ajax_referer( 'advapafo_profile', 'nonce', false ) ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			wp_send_json_error( array( 'message' => 'Invalid request.' ), 403 );
+		}
+
+		$user = wp_get_current_user();
+		if ( $this->is_locked_out( 'stepup_user', (int) $user->ID ) ) {
+			wp_send_json_error( array( 'message' => 'Too many attempts. Please wait and try again.' ), 429 );
+		}
+
+		$password = isset( $_POST['password'] ) ? (string) wp_unslash( $_POST['password'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- raw password is only hashed/compared via wp_check_password(), never echoed or stored.
+		if ( '' === $password || ! wp_check_password( $password, (string) $user->user_pass, (int) $user->ID ) ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			$this->record_failure( 'stepup_user', (int) $user->ID );
+			wp_send_json_error( array( 'message' => 'Verification failed. Please check your password and try again.' ), 403 );
+		}
+
+		update_user_meta( (int) $user->ID, self::USER_META_REGISTRATION_STEP_UP, time() );
+		$this->clear_failures( 'stepup_ip', $ip );
+		$this->clear_failures( 'stepup_user', (int) $user->ID );
+
+		wp_send_json_success( array( 'message' => __( 'Verification complete. You can now add a new passkey.', 'advanced-passkey-login' ) ) );
 	}
 
 	// ──────────────────────────────────────────────────────────
@@ -1899,6 +1986,51 @@ class ADVAPAFO_Passkeys {
 			return (string) ADVAPAFO_RP_ID;
 		}
 		return (string) wp_parse_url( home_url(), PHP_URL_HOST );
+	}
+
+	/**
+	 * Timestamp (if any) the current session was originally authenticated at.
+	 *
+	 * @param int $user_id User ID.
+	 * @return int Unix timestamp, or 0 if unavailable.
+	 */
+	private function get_current_session_login_time( int $user_id ): int {
+		$token = wp_get_session_token();
+		if ( '' === $token ) {
+			return 0;
+		}
+
+		$session = WP_Session_Tokens::get_instance( $user_id )->get( $token );
+		if ( ! is_array( $session ) || empty( $session['login'] ) ) {
+			return 0;
+		}
+
+		return (int) $session['login'];
+	}
+
+	/**
+	 * Whether a fresh password confirmation is required before this user can
+	 * register a new passkey, to guard against a hijacked/stolen session
+	 * silently planting a persistent passkey on the account.
+	 *
+	 * @param WP_User $user User attempting registration.
+	 * @return bool
+	 */
+	private function is_registration_step_up_required( WP_User $user ): bool {
+		$user_id     = (int) $user->ID;
+		$verified_at = (int) get_user_meta( $user_id, self::USER_META_REGISTRATION_STEP_UP, true );
+		$ttl         = max( 60, (int) apply_filters( 'advapafo_registration_stepup_ttl', 600 ) );
+		if ( $verified_at > 0 && ( $verified_at + $ttl ) >= time() ) {
+			return false;
+		}
+
+		$login_time       = $this->get_current_session_login_time( $user_id );
+		$freshness_window = max( 60, (int) apply_filters( 'advapafo_registration_session_freshness', 600 ) );
+		if ( $login_time > 0 && ( time() - $login_time ) <= $freshness_window ) {
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
