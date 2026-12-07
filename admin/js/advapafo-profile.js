@@ -151,6 +151,66 @@
         return msg || ADVAPAFOProfile.messages.failed;
     }
 
+    function toValidatedAssertionJson(credential) {
+        if (typeof credential.toJSON !== 'function') {
+            return null;
+        }
+
+        var json;
+        try {
+            json = credential.toJSON();
+        } catch (e) {
+            return null;
+        }
+
+        if (
+            !json
+            || typeof json.rawId !== 'string' || !json.rawId
+            || !json.response
+            || typeof json.response.clientDataJSON !== 'string' || !json.response.clientDataJSON
+            || typeof json.response.authenticatorData !== 'string' || !json.response.authenticatorData
+            || typeof json.response.signature !== 'string' || !json.response.signature
+        ) {
+            return null;
+        }
+
+        return json;
+    }
+
+    function hydrateGetOptions(options) {
+        var pk = options && options.publicKey ? options.publicKey : options;
+        if (!pk || !pk.challenge) {
+            throw new Error('Passkey options are incomplete. Please refresh and try again.');
+        }
+
+        if (window.PublicKeyCredential && typeof window.PublicKeyCredential.parseRequestOptionsFromJSON === 'function') {
+            try {
+                return { publicKey: window.PublicKeyCredential.parseRequestOptionsFromJSON(pk) };
+            } catch (e) {
+                // Fall back to manual hydration below.
+            }
+        }
+
+        pk.challenge = b64urlToBuffer(pk.challenge);
+
+        if (Array.isArray(pk.allowCredentials)) {
+            var hydratedAllow = [];
+            pk.allowCredentials.forEach(function (item) {
+                if (!item || !item.id) return;
+                try {
+                    item.id = b64urlToBuffer(item.id);
+                    hydratedAllow.push(item);
+                } catch (e) {
+                    // Skip malformed credential IDs.
+                }
+            });
+            pk.allowCredentials = hydratedAllow;
+        }
+
+        options.publicKey = pk;
+        return options;
+    }
+
     function hydrateCreateOptions(options) {
         if (window.PublicKeyCredential && typeof window.PublicKeyCredential.parseCreationOptionsFromJSON === 'function') {
             try {
@@ -286,11 +346,74 @@
         modal.setAttribute('aria-hidden', 'true');
     }
 
+    async function attemptPasskeyStepUp() {
+        if (!window.PublicKeyCredential || !navigator.credentials || !navigator.credentials.get) {
+            return false;
+        }
+
+        var beginData = new FormData();
+        beginData.append('action', 'advapafo_begin_stepup_reauth');
+        beginData.append('nonce', ADVAPAFOProfile.nonce);
+
+        var beginResp;
+        try {
+            beginResp = await postForm(beginData);
+        } catch (e) {
+            return false;
+        }
+
+        if (!beginResp || !beginResp.success || !beginResp.data || !beginResp.data.options || !beginResp.data.token) {
+            return false;
+        }
+
+        var options;
+        try {
+            options = hydrateGetOptions(beginResp.data.options);
+        } catch (e) {
+            return false;
+        }
+
+        var credential;
+        try {
+            credential = await navigator.credentials.get(options);
+        } catch (e) {
+            // User cancelled or the authenticator failed; fall back to password.
+            return false;
+        }
+
+        if (!credential) {
+            return false;
+        }
+
+        var credentialJson = toValidatedAssertionJson(credential);
+        var verifyData = new FormData();
+        verifyData.append('action', 'advapafo_verify_stepup_reauth');
+        verifyData.append('nonce', ADVAPAFOProfile.nonce);
+        verifyData.append('token', beginResp.data.token);
+        verifyData.append('id', credentialJson ? credentialJson.rawId : bufferToB64url(credential.rawId));
+        verifyData.append('clientDataJSON', credentialJson ? credentialJson.response.clientDataJSON : bufferToB64url(credential.response.clientDataJSON));
+        verifyData.append('authenticatorData', credentialJson ? credentialJson.response.authenticatorData : bufferToB64url(credential.response.authenticatorData));
+        verifyData.append('signature', credentialJson ? credentialJson.response.signature : bufferToB64url(credential.response.signature));
+
+        try {
+            var verifyResp = await postForm(verifyData);
+            if (verifyResp && verifyResp.success) {
+                ADVAPAFOProfile.registrationStepUpRequired = false;
+                return true;
+            }
+        } catch (e) {
+            // Fall through to password fallback.
+        }
+
+        return false;
+    }
+
     function openStepUpModal() {
         var modal = document.getElementById('advapafo-stepup-modal');
         var cancelBtn = document.getElementById('advapafo-stepup-cancel');
         var submitBtn = document.getElementById('advapafo-stepup-submit');
         var passwordInput = document.getElementById('advapafo-stepup-password');
+        var passkeyBtn = document.getElementById('advapafo-stepup-passkey-btn');
 
         if (!modal || !cancelBtn || !submitBtn || !passwordInput) {
             return Promise.reject(new Error(ADVAPAFOProfile.messages.reauthFailed || 'Verification failed. Please try again.'));
@@ -354,9 +477,27 @@
                 }
             }
 
+            async function onPasskeyClick(e) {
+                e.preventDefault();
+                if (passkeyBtn) passkeyBtn.disabled = true;
+                setStepUpStatus('', false);
+                var ok = await attemptPasskeyStepUp();
+                if (passkeyBtn) passkeyBtn.disabled = false;
+
+                if (ok) {
+                    cleanup();
+                    closeStepUpModal();
+                    resolve(ADVAPAFOProfile.messages.reauthSuccess);
+                    return;
+                }
+
+                setStepUpStatus(ADVAPAFOProfile.messages.reauthFailed || 'Verification failed. Please try again.', true);
+            }
+
             cancelBtn.addEventListener('click', onCancel);
             submitBtn.addEventListener('click', onSubmit);
             passwordInput.addEventListener('keydown', onKeydown);
+            if (passkeyBtn) passkeyBtn.addEventListener('click', onPasskeyClick);
         });
     }
 
