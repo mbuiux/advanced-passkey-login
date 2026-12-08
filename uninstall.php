@@ -65,6 +65,11 @@ function advapafo_uninstall_cleanup_current_blog(): void {
 		"DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE 'advapafo\_notice\_dismissed\_%'"
 	);
 
+	// Remove per-user step-up reauthentication and last-login timestamps.
+	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		"DELETE FROM {$wpdb->usermeta} WHERE meta_key IN ( 'advapafo_registration_stepup_verified_at', 'advapafo_last_passkey_login_at' )"
+	);
+
 	// Remove any transients left behind.
 	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		"DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_advapafo_%' OR option_name LIKE '_transient_timeout_advapafo_%'"
