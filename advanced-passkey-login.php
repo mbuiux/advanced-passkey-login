@@ -639,6 +639,20 @@ function advapafo_render_managed_setting_badge( $setting_key ): void {
 	echo '<span class="advapafo-badge advapafo-badge--managed-code">' . esc_html__( 'Managed via code', 'advanced-passkey-login' ) . '</span>';
 }
 
+/**
+ * Render a small "?" help icon with a hover/focus tooltip, for explaining
+ * technical field labels in plain language.
+ *
+ * @param string $text Plain-language explanation shown in the tooltip.
+ */
+function advapafo_render_help_tooltip( string $text ): void {
+	if ( '' === trim( $text ) ) {
+		return;
+	}
+
+	echo '<span class="advapafo-help" tabindex="0" role="button" aria-label="' . esc_attr__( 'Help', 'advanced-passkey-login' ) . '">?<span class="advapafo-help__bubble" role="tooltip">' . esc_html( $text ) . '</span></span>';
+}
+
 // ──────────────────────────────────────────────────────────────
 // Composer autoload (lbuchs/webauthn)
 // ──────────────────────────────────────────────────────────────

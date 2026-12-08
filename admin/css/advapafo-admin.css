@@ -171,6 +171,69 @@
     white-space: nowrap;
 }
 
+.advapafo-help {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: var(--advapafo-border);
+    color: var(--advapafo-ink-soft);
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: help;
+    vertical-align: middle;
+}
+
+.advapafo-help:hover,
+.advapafo-help:focus {
+    background: var(--advapafo-accent);
+    color: #fff;
+    outline: none;
+}
+
+.advapafo-help__bubble {
+    position: absolute;
+    bottom: calc(100% + 9px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 260px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--advapafo-ink);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: left;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms ease;
+    pointer-events: none;
+    z-index: 20;
+}
+
+.advapafo-help__bubble::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-top-color: var(--advapafo-ink);
+}
+
+.advapafo-help:hover .advapafo-help__bubble,
+.advapafo-help:focus .advapafo-help__bubble {
+    opacity: 1;
+    visibility: visible;
+}
+
 .advapafo-status-pill {
     padding: 9px 12px;
     background: rgba(255, 255, 255, 0.12);
@@ -860,17 +923,6 @@
     font-weight: 800;
 }
 
-.advapafo-checklist li:not(.is-done)::before {
-    content: "";
-    color: transparent;
-    background: transparent;
-    border: 2px solid var(--advapafo-border-strong, #c9d0d9);
-}
-
-.advapafo-checklist li:not(.is-done) {
-    color: var(--advapafo-ink-soft, #6b7280);
-}
-
 .advapafo-side-card--accent ul li::before {
     color: var(--advapafo-accent-dark);
     background: rgba(255, 255, 255, 0.9);
@@ -1379,7 +1431,7 @@
 }
 
 .advapafo-profile-empty {
-    margin: 20px 28px;
+    margin: 20px 28px 0;
     padding: 20px;
     border: 1px dashed var(--advapafo-border, #d7dde5);
     border-radius: 10px;
