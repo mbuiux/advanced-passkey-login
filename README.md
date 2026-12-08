@@ -2,10 +2,10 @@
 
 **Eliminate weak passwords and brute-force attacks. Secure your WordPress site with native, biometric passwordless passkey login using Face ID, Touch ID, Windows Hello, and hardware security keys.**
 
-[![WordPress tested up to 6.9](https://img.shields.io/badge/WordPress-6.9-3858e9?logo=wordpress&logoColor=white)](https://wordpress.org)
+[![WordPress tested up to 7.2](https://img.shields.io/badge/WordPress-7.2-3858e9?logo=wordpress&logoColor=white)](https://wordpress.org)
 [![PHP 8.0+](https://img.shields.io/badge/PHP-8.0%2B-777bb4?logo=php&logoColor=white)](https://php.net)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
-[![Version](https://img.shields.io/badge/version-1.1.5-success)](readme.txt)
+[![Version](https://img.shields.io/badge/version-1.4.0-success)](readme.txt)
 
 ---
 
@@ -28,11 +28,25 @@ Users register a passkey just once using their device's built-in biometric senso
 ## Features
 
 ### 🔐 Core Authentication
-- Passkey registration and authentication via the **WebAuthn Level 2** specification.
+- Passkey registration and authentication via the **WebAuthn Level 3** specification.
 - Seamless compatibility with **Face ID, Touch ID, Windows Hello, Android biometrics, YubiKey**, and any FIDO2 authenticator.
 - Drop-in passkey button on `wp-login.php` — no template edits or code snippets required.
-- Optional **Conditional UI passkey autofill** on `wp-login.php` (browser-supported) for native username-field passkey suggestions.
-- Passkey configuration right from the native **WordPress User Profile** (rename, revoke, capacity indicator).
+- Optional **Conditional UI passkey autofill** on `wp-login.php` (browser-supported) for native username-field passkey suggestions, with race-condition-safe request handling and reliable back/forward-cache support.
+- Passkey configuration right from the native **WordPress User Profile** (rename, revoke, capacity indicator), with a styled confirmation modal for revoke instead of a native browser dialog, and inline loading spinners on register/revoke actions.
+- Clear, plain-language sign-in failure messaging — users always see a message when a passkey sign-in doesn't complete (timeout, mismatched device, rejected request), instead of a silent dead end.
+
+### 🛡️ Advanced Security Controls
+- **Cross-Origin Embed Allowlist:** Passkey ceremonies started from inside a cross-origin iframe are rejected by default; explicitly allow trusted HTTPS origins one at a time if you intentionally embed the login/registration UI elsewhere.
+- **Optional WebAuthn Signal API Sync:** Keeps the browser/password manager's view of credentials and account details current on both sign-in and from the profile page, per Chrome's documented Signal API trigger points. Off by default.
+- **Step-Up Reauthentication Before Registering a Passkey:** If a session hasn't been recently authenticated, registering a new passkey requires a fresh password confirmation first — closing the window for a hijacked/stolen session to silently plant a persistent passkey on the account.
+- **Modern Credential Tracking:** Every passkey records Backup Eligible and Backup State status, and attestation conveyance defaults to "none" to avoid trusting unverified hardware claims.
+- **Capability-Aware Registration:** The Register button pre-checks the browser's platform authenticator support before enabling, instead of only failing after a click.
+
+### ⚙️ Admin Experience
+- **Autosaving Settings:** Every toggle, dropdown, and field in Settings and Advanced saves instantly in the background with a confirmation toast — no "Save" button required.
+- **Organized, Grouped Settings:** The Settings and Advanced tabs group related fields under clear section labels instead of one long list of identical-looking cards.
+- **Plain-Language Help Tooltips:** Jargon-heavy fields (Relying Party ID, challenge timeouts, cross-origin allowlist) include accessible hover/focus tooltips that explain the term in one sentence.
+- **First-Run Onboarding:** New activations redirect once to the settings dashboard, with a Quick Setup checklist that reflects real progress (enabled, roles chosen, a passkey registered and used) instead of showing every step as already complete.
 
 ### 🧩 Theme Overrides
 - Native template override engine for plugin views using a Woo/EDD-style path hierarchy.
@@ -109,6 +123,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Template args provided by plugin:
 // $show_sep (bool), $conditional_enabled (bool), $style_classes (string)
 ```
+
+## Developer Hooks
+
+- `advapafo_local_configuration` (filter) — centrally override any setting in PHP, locking the matching admin control with a "Managed via code" badge.
+- `ADVAPAFO_SETTINGS` (constant) — same effect as the filter above, defined as a plain array in `wp-config.php` for infrastructure-managed deployments.
+- `advapafo_webauthn_created` (action) — fires immediately after the WebAuthn library instance is created, passing the instance so integrations (for example native mobile app wrappers built with Capacitor/Cordova) can configure it directly, such as calling `$web_authn->addAndroidKeyHashes()`, without modifying plugin files.
+- `advapafo_webauthn_attestation_formats` (filter) — customize the accepted attestation conveyance formats (defaults to `['none']`).
 
 ## Conditional UI (Passkey Autofill)
 
