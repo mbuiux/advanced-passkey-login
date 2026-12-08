@@ -47,6 +47,8 @@ $advapafo_style_classes       = isset( $advapafo_style_classes ) ? sanitize_html
 			class="advapafo-login-message advapafo-is-hidden"
 			aria-live="polite"
 			></p>
+		<?php if ( ! $advapafo_conditional_enabled ) : ?>
 		<p class="advapafo-login-tip"><?php esc_html_e( 'First time? Sign in with your password below, then add a passkey from your profile.', 'advanced-passkey-login' ); ?></p>
+		<?php endif; ?>
 	</div>
 </div>
