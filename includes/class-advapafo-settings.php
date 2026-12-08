@@ -3052,10 +3052,8 @@ class ADVAPAFO_Settings {
 				</div>
 			</div>
 
-			<div class="advapafo-field">
-				<div class="advapafo-label-row">
-					<label><?php esc_html_e( 'Allow specific cross-origin embeds', 'advanced-passkey-login' ); ?></label>
-				</div>
+			<div class="advapafo-card advapafo-card--setting" style="margin:0 0 18px; box-shadow:none; border:0; padding:0;">
+				<label><?php esc_html_e( 'Allow specific cross-origin embeds', 'advanced-passkey-login' ); ?></label>
 				<label class="advapafo-switch">
 					<input type="checkbox" name="advapafo_cross_origin_allowlist_enabled" value="1" <?php checked( $cross_origin_allowlist_enabled ); ?> <?php disabled( $cross_origin_allowlist_overridden ); ?> />
 					<span class="advapafo-switch__track"><span class="advapafo-switch__thumb"></span></span>
@@ -3079,12 +3077,10 @@ class ADVAPAFO_Settings {
 			</div>
 		</div>
 
-		<div class="advapafo-card">
-			<div class="advapafo-card__header">
-				<div>
-					<h3><?php esc_html_e( 'WebAuthn Signal API sync', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'signal_api_enabled' ); ?></h3>
-					<p><?php esc_html_e( 'Keeps the browser/password manager informed when a passkey is revoked or when the account name changes, using the WebAuthn Signal API. Off by default: these calls can remove credentials from the browser\'s view, so enable only if you understand the tradeoff.', 'advanced-passkey-login' ); ?></p>
-				</div>
+		<div class="advapafo-card advapafo-card--setting">
+			<div class="advapafo-setting-copy">
+				<h3><?php esc_html_e( 'WebAuthn Signal API sync', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'signal_api_enabled' ); ?></h3>
+				<p><?php esc_html_e( 'Keeps the browser/password manager informed when a passkey is revoked or when the account name changes, using the WebAuthn Signal API. Off by default: these calls can remove credentials from the browser\'s view, so enable only if you understand the tradeoff.', 'advanced-passkey-login' ); ?></p>
 			</div>
 			<label class="advapafo-switch">
 				<input type="checkbox" name="advapafo_signal_api_enabled" value="1" <?php checked( $signal_api_enabled ); ?> <?php disabled( $signal_api_overridden ); ?> />
