@@ -447,12 +447,44 @@
 }
 
 .advapafo-setting-copy h3,
-.advapafo-setting-copy h4,
 .advapafo-card h3,
 .advapafo-side-card h2,
 .advapafo-shortcode-card h3 {
     font-size: 16px;
     font-weight: 700;
+}
+
+.advapafo-setting-copy h4 {
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--advapafo-ink);
+}
+
+.advapafo-subhead {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 34px 28px 12px;
+}
+
+.advapafo-subhead__label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--advapafo-muted);
+    white-space: nowrap;
+}
+
+.advapafo-subhead::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--advapafo-border);
+}
+
+.advapafo-main-panel > .advapafo-subhead:first-of-type {
+    margin-top: 24px;
 }
 
 .advapafo-setting-copy p,

@@ -826,6 +826,8 @@ class ADVAPAFO_Settings {
 			<span class="advapafo-badge"><?php esc_html_e( 'Recommended defaults', 'advanced-passkey-login' ); ?></span>
 		</section>
 
+		<div class="advapafo-subhead"><span class="advapafo-subhead__label"><?php esc_html_e( 'Core access', 'advanced-passkey-login' ); ?></span></div>
+
 		<div class="advapafo-card advapafo-card--setting">
 			<div class="advapafo-setting-copy">
 				<h3><?php esc_html_e( 'Enable passkeys', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'enabled' ); ?></h3>
@@ -861,6 +863,8 @@ class ADVAPAFO_Settings {
 			$integration_settings = ADVAPAFO_Integration_Manager::get_settings_registry();
 			if ( ! empty( $integration_settings ) ) {
 				?>
+				<div class="advapafo-subhead"><span class="advapafo-subhead__label"><?php esc_html_e( 'Integrations', 'advanced-passkey-login' ); ?></span></div>
+
 				<div class="advapafo-card">
 					<div class="advapafo-card__header">
 						<div>
@@ -909,6 +913,8 @@ class ADVAPAFO_Settings {
 			}
 		}
 		?>
+
+		<div class="advapafo-subhead"><span class="advapafo-subhead__label"><?php esc_html_e( 'Access &amp; limits', 'advanced-passkey-login' ); ?></span></div>
 
 		<div class="advapafo-card">
 			<div class="advapafo-card__header">
