@@ -258,15 +258,27 @@
         return btn ? btn.querySelector('.advapafo-passkey-last-used-pill') : null;
     }
 
+    function getLoginTip(btn) {
+        var wrap = btn ? btn.closest('.advapafo-login-passkey-wrap') : null;
+        return wrap ? wrap.querySelector('.advapafo-login-tip') : null;
+    }
+
     function setLastUsedPill(btn, shouldShow, label) {
         var pill = getLastUsedPill(btn);
-        if (!pill) return;
+        if (pill) {
+            if (label) {
+                pill.textContent = label;
+            }
 
-        if (label) {
-            pill.textContent = label;
+            pill.hidden = !shouldShow;
         }
 
-        pill.hidden = !shouldShow;
+        // A returning user (pill shown) already knows how passkey sign-in works,
+        // so the "first time?" guidance would be redundant.
+        var tip = getLoginTip(btn);
+        if (tip) {
+            tip.hidden = !!shouldShow;
+        }
     }
 
     function toFriendlyErrorMessage(err) {
