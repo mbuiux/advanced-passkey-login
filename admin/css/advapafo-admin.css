@@ -1377,6 +1377,43 @@
     font-size: 13px;
 }
 
+.advapafo-is-busy {
+    position: relative;
+    color: transparent !important;
+    pointer-events: none;
+}
+
+.advapafo-is-busy::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: advapafo-spin 0.6s linear infinite;
+}
+
+.advapafo-profile-btn--subtle.advapafo-is-busy::after {
+    border-color: rgba(31, 41, 55, 0.25);
+    border-top-color: var(--advapafo-ink-soft, #1f2937);
+}
+
+.advapafo-revoke-btn.advapafo-is-busy::after {
+    width: 12px;
+    height: 12px;
+    border-color: rgba(185, 28, 28, 0.25);
+    border-top-color: #b91c1c;
+}
+
+@keyframes advapafo-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .advapafo-creds-table {
     min-width: 100%;
     width: max-content;

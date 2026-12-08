@@ -101,6 +101,12 @@
         node.style.display = text ? '' : 'none';
     }
 
+    function setButtonBusy(btn, busy) {
+        if (!btn) return;
+        btn.disabled = !!busy;
+        btn.classList.toggle('advapafo-is-busy', !!busy);
+    }
+
     function getRegisterContext(btn) {
         var inputId = btn ? btn.getAttribute('data-advapafo-passkey-input-id') : '';
         var messageId = btn ? btn.getAttribute('data-advapafo-passkey-message-id') : '';
@@ -743,13 +749,13 @@
                     registerBtn.addEventListener('click', function (e) {
                         e.preventDefault();
                         var context = getRegisterContext(registerBtn);
-                        registerBtn.disabled = true;
+                        setButtonBusy(registerBtn, true);
                         registerPasskey(context)
                             .catch(function (err) {
                                 setMessage(context.messageNode, toFriendlyErrorMessage(err), true);
                             })
                             .finally(function () {
-                                registerBtn.disabled = false;
+                                setButtonBusy(registerBtn, false);
                             });
                     });
                 });
@@ -764,10 +770,10 @@
                 if (!confirmed) return;
                 var row = btn.closest('tr');
                 if (!row) return;
-                btn.disabled = true;
+                setButtonBusy(btn, true);
                 revokePasskey(row).catch(function (err) {
                     setMessage(getDefaultMessageNode(), (err && err.message) || ADVAPAFOProfile.messages.revokeFailed, true);
-                    btn.disabled = false;
+                    setButtonBusy(btn, false);
                 });
             });
         });
