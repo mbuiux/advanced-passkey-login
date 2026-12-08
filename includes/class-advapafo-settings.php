@@ -38,11 +38,30 @@ class ADVAPAFO_Settings {
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
+		add_action( 'admin_init', array( $this, 'maybe_do_activation_redirect' ) );
 		add_action( 'admin_post_advapafo_dismiss_quick_setup', array( $this, 'dismiss_quick_setup' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'wp_ajax_advapafo_autosave_setting', array( $this, 'ajax_autosave_setting' ) );
 		add_filter( 'admin_footer_text', array( $this, 'filter_admin_footer_text' ), 20 );
 		add_filter( 'update_footer', array( $this, 'filter_update_footer' ), 20 );
+	}
+
+	/**
+	 * Redirect to the settings dashboard once, immediately after activation.
+	 */
+	public function maybe_do_activation_redirect() {
+		if ( ! get_transient( 'advapafo_activation_redirect' ) ) {
+			return;
+		}
+
+		delete_transient( 'advapafo_activation_redirect' );
+
+		if ( wp_doing_ajax() || wp_doing_cron() || isset( $_GET['activate-multi'] ) || ! current_user_can( 'manage_options' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only bail-out check, no state is changed based on this request data.
+			return;
+		}
+
+		wp_safe_redirect( admin_url( 'options-general.php?page=' . $this->page_slug ) );
+		exit;
 	}
 
 	/**
@@ -3280,6 +3299,40 @@ class ADVAPAFO_Settings {
 	}
 
 	/**
+	 * Compute completion state for the Quick Setup checklist steps.
+	 *
+	 * @return array<string, bool>
+	 */
+	private function get_quick_setup_checklist_state(): array {
+		$state = array(
+			'enabled'            => (bool) advapafo_get_setting( 'enabled', false ),
+			'roles_chosen'       => ! empty( advapafo_get_setting( 'eligible_roles', array() ) ),
+			'passkey_registered' => false,
+			'passkey_used'       => false,
+		);
+
+		global $wpdb;
+		$user_id = get_current_user_id();
+		$table   = $this->get_credentials_table_for_audit();
+		if ( $user_id > 0 && '' !== $table ) {
+			$table_sql = $this->quote_table_name( $table );
+			if ( '' !== $table_sql ) {
+				$registered_count = (int) $wpdb->get_var( // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- table identifier is strict-validated by quote_table_name().
+					$wpdb->prepare( 'SELECT COUNT(*) FROM ' . $table_sql . ' WHERE user_id = %d AND revoked_at IS NULL', $user_id ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table identifier is strict-validated by quote_table_name().
+				);
+				$used_count       = (int) $wpdb->get_var( // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- table identifier is strict-validated by quote_table_name().
+					$wpdb->prepare( 'SELECT COUNT(*) FROM ' . $table_sql . ' WHERE user_id = %d AND revoked_at IS NULL AND last_used_at IS NOT NULL', $user_id ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table identifier is strict-validated by quote_table_name().
+				);
+
+				$state['passkey_registered'] = $registered_count > 0;
+				$state['passkey_used']       = $used_count > 0;
+			}
+		}
+
+		return $state;
+	}
+
+	/**
 	 * Render settings sidebar cards.
 	 *
 	 * @param string $active_tab Currently active tab key.
@@ -3294,6 +3347,8 @@ class ADVAPAFO_Settings {
 			'advapafo_tab_' . sanitize_key( $active_tab ),
 			'advapafo_tab_nonce'
 		);
+
+		$checklist_state = $this->get_quick_setup_checklist_state();
 		?>
 		<section class="advapafo-side-card">
 			<div class="advapafo-side-card__header">
@@ -3308,11 +3363,11 @@ class ADVAPAFO_Settings {
 				</form>
 			</div>
 			<ol class="advapafo-checklist">
-				<li><?php esc_html_e( 'Activate the plugin', 'advanced-passkey-login' ); ?></li>
-				<li><?php esc_html_e( 'Enable passkeys in Settings', 'advanced-passkey-login' ); ?></li>
-				<li><?php esc_html_e( 'Choose eligible roles', 'advanced-passkey-login' ); ?></li>
-				<li><?php esc_html_e( 'Register your first passkey in Your Profile', 'advanced-passkey-login' ); ?></li>
-				<li><?php esc_html_e( 'Sign out and test the login button', 'advanced-passkey-login' ); ?></li>
+				<li class="is-done"><?php esc_html_e( 'Activate the plugin', 'advanced-passkey-login' ); ?></li>
+				<li class="<?php echo $checklist_state['enabled'] ? 'is-done' : ''; ?>"><?php esc_html_e( 'Enable passkeys in Settings', 'advanced-passkey-login' ); ?></li>
+				<li class="<?php echo $checklist_state['roles_chosen'] ? 'is-done' : ''; ?>"><?php esc_html_e( 'Choose eligible roles', 'advanced-passkey-login' ); ?></li>
+				<li class="<?php echo $checklist_state['passkey_registered'] ? 'is-done' : ''; ?>"><?php esc_html_e( 'Register your first passkey in Your Profile', 'advanced-passkey-login' ); ?></li>
+				<li class="<?php echo $checklist_state['passkey_used'] ? 'is-done' : ''; ?>"><?php esc_html_e( 'Sign out and test the login button', 'advanced-passkey-login' ); ?></li>
 			</ol>
 		</section>
 

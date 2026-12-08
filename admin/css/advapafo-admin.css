@@ -860,6 +860,17 @@
     font-weight: 800;
 }
 
+.advapafo-checklist li:not(.is-done)::before {
+    content: "";
+    color: transparent;
+    background: transparent;
+    border: 2px solid var(--advapafo-border-strong, #c9d0d9);
+}
+
+.advapafo-checklist li:not(.is-done) {
+    color: var(--advapafo-ink-soft, #6b7280);
+}
+
 .advapafo-side-card--accent ul li::before {
     color: var(--advapafo-accent-dark);
     background: rgba(255, 255, 255, 0.9);

@@ -808,6 +808,10 @@ function advapafo_activate( bool $network_wide = false ) {
 		}
 	);
 
+	if ( ! $network_wide ) {
+		set_transient( 'advapafo_activation_redirect', 1, MINUTE_IN_SECONDS );
+	}
+
 	flush_rewrite_rules();
 }
 
