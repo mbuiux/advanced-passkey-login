@@ -156,6 +156,8 @@ class ADVAPAFO_Passkeys {
 		add_action( 'wp_ajax_advapafo_finish_registration', array( $this, 'ajax_finish_registration' ) );
 		add_action( 'wp_ajax_advapafo_revoke_credential', array( $this, 'ajax_revoke_credential' ) );
 		add_action( 'wp_ajax_advapafo_verify_registration_step_up', array( $this, 'ajax_verify_registration_step_up' ) );
+		add_action( 'wp_ajax_advapafo_begin_stepup_reauth', array( $this, 'ajax_begin_stepup_reauth' ) );
+		add_action( 'wp_ajax_advapafo_verify_stepup_reauth', array( $this, 'ajax_verify_stepup_reauth' ) );
 
 		// AJAX — public + authenticated (login).
 		add_action( 'wp_ajax_nopriv_advapafo_begin_login', array( $this, 'ajax_begin_login' ) );
@@ -710,18 +712,41 @@ class ADVAPAFO_Passkeys {
 								<h3 id="advapafo-stepup-modal-title"><?php esc_html_e( 'Verify Your Identity', 'advanced-passkey-login' ); ?></h3>
 							</div>
 							<div class="advapafo-modal__body">
-								<p class="advapafo-profile-tip"><?php esc_html_e( 'For your security, confirm your account password before adding a new passkey.', 'advanced-passkey-login' ); ?></p>
-								<label for="advapafo-stepup-password"><?php esc_html_e( 'Account password', 'advanced-passkey-login' ); ?></label>
-								<input type="password" id="advapafo-stepup-password" class="advapafo-profile-label-input" autocomplete="current-password" />
+								<p class="advapafo-profile-tip"><?php esc_html_e( 'For your security, verify your identity before adding a new passkey.', 'advanced-passkey-login' ); ?></p>
+								<div id="advapafo-stepup-passkey-section">
+									<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-passkey-btn"><?php esc_html_e( 'Verify with Passkey', 'advanced-passkey-login' ); ?></button>
+									<p class="advapafo-profile-tip"><a href="#" id="advapafo-stepup-use-password-link"><?php esc_html_e( 'Or verify with password', 'advanced-passkey-login' ); ?></a></p>
+								</div>
+								<div id="advapafo-stepup-password-section" style="display:none;">
+									<label for="advapafo-stepup-password" class="screen-reader-text"><?php esc_html_e( 'Account password', 'advanced-passkey-login' ); ?></label>
+									<input type="password" id="advapafo-stepup-password" class="advapafo-profile-label-input" autocomplete="current-password" placeholder="<?php esc_attr_e( 'Account password', 'advanced-passkey-login' ); ?>" />
+									<p class="advapafo-profile-tip"><a href="#" id="advapafo-stepup-use-passkey-link"><?php esc_html_e( 'Or verify with passkey', 'advanced-passkey-login' ); ?></a></p>
+								</div>
 								<p id="advapafo-stepup-status" class="advapafo-inline-message" role="status" aria-live="polite" style="display:none;"></p>
 							</div>
 							<div class="advapafo-modal__footer">
 								<button type="button" class="advapafo-profile-btn advapafo-profile-btn--subtle" id="advapafo-stepup-cancel"><?php esc_html_e( 'Cancel', 'advanced-passkey-login' ); ?></button>
-								<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-submit"><?php esc_html_e( 'Continue', 'advanced-passkey-login' ); ?></button>
+								<button type="button" class="advapafo-profile-btn" id="advapafo-stepup-submit" style="display:none;"><?php esc_html_e( 'Continue', 'advanced-passkey-login' ); ?></button>
 							</div>
 						</div>
 					</div>
 				<?php endif; ?>
+
+				<div id="advapafo-revoke-confirm-modal" class="advapafo-modal" style="display:none;" aria-hidden="true">
+					<div class="advapafo-modal__backdrop"></div>
+					<div class="advapafo-modal__dialog" role="alertdialog" aria-modal="true" aria-labelledby="advapafo-revoke-confirm-title">
+						<div class="advapafo-modal__header">
+							<h3 id="advapafo-revoke-confirm-title"><?php esc_html_e( 'Revoke Passkey', 'advanced-passkey-login' ); ?></h3>
+						</div>
+						<div class="advapafo-modal__body">
+							<p class="advapafo-profile-tip"><?php esc_html_e( 'Revoke this passkey? You will need to re-register to use it again.', 'advanced-passkey-login' ); ?></p>
+						</div>
+						<div class="advapafo-modal__footer">
+							<button type="button" class="advapafo-profile-btn advapafo-profile-btn--subtle" id="advapafo-revoke-confirm-cancel"><?php esc_html_e( 'Cancel', 'advanced-passkey-login' ); ?></button>
+							<button type="button" class="advapafo-profile-btn" id="advapafo-revoke-confirm-ok"><?php esc_html_e( 'Revoke', 'advanced-passkey-login' ); ?></button>
+						</div>
+					</div>
+				</div>
 
 				<div class="advapafo-profile-register-row">
 					<div class="advapafo-profile-register-header">
@@ -795,6 +820,10 @@ class ADVAPAFO_Passkeys {
 							<?php endforeach; ?>
 						</tbody>
 					</table>
+				</div>
+				<?php else : ?>
+				<div class="advapafo-profile-empty">
+					<p><?php esc_html_e( 'No passkeys yet. Register your first one above to start signing in without a password.', 'advanced-passkey-login' ); ?></p>
 				</div>
 				<?php endif; ?>
 
@@ -959,6 +988,221 @@ class ADVAPAFO_Passkeys {
 		$this->clear_failures( 'stepup_user', (int) $user->ID );
 
 		wp_send_json_success( array( 'message' => __( 'Verification complete. You can now add a new passkey.', 'advanced-passkey-login' ) ) );
+	}
+
+	// ──────────────────────────────────────────────────────────
+	// AJAX: Step-Up Reauth (WebAuthn)
+	// ──────────────────────────────────────────────────────────
+
+	/**
+	 * Begin a WebAuthn-based step-up reauth ceremony, scoped strictly to the
+	 * current user's own registered credentials (never discoverable), per
+	 * https://developer.chrome.com/docs/modern-web-guidance/guides/security/passkey-reauthentication
+	 */
+	public function ajax_begin_stepup_reauth(): void {
+		if ( ! $this->is_post_request() ) {
+			wp_send_json_error( array( 'message' => 'Invalid request method.' ), 405 );
+		}
+
+		if ( ! is_user_logged_in() ) {
+			wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+		}
+
+		$ip = $this->get_client_ip();
+		if ( $this->is_locked_out( 'stepup_ip', $ip ) ) {
+			wp_send_json_error( array( 'message' => 'Too many attempts. Please wait and try again.' ), 429 );
+		}
+
+		if ( ! $this->is_secure_context() ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			wp_send_json_error( array( 'message' => 'Passkeys require HTTPS.' ), 400 );
+		}
+
+		if ( ! check_ajax_referer( 'advapafo_profile', 'nonce', false ) ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			wp_send_json_error( array( 'message' => 'Invalid request.' ), 403 );
+		}
+
+		$user = wp_get_current_user();
+		if ( $this->is_locked_out( 'stepup_user', (int) $user->ID ) ) {
+			wp_send_json_error( array( 'message' => 'Too many attempts. Please wait and try again.' ), 429 );
+		}
+
+		$cred_rows = $this->get_user_credentials( (int) $user->ID );
+		if ( empty( $cred_rows ) ) {
+			wp_send_json_error( array( 'message' => 'No passkeys available for verification.' ), 400 );
+		}
+
+		try {
+			$web_authn = $this->new_webauthn();
+			$cred_ids  = array_map( fn( $r ) => $this->decode_b64url( $r->credential_id ), $cred_rows );
+
+			$get_args = $web_authn->getGetArgs(
+				$cred_ids,
+				$this->get_login_challenge_ttl(),
+				true,
+				true,
+				true,
+				true,
+				true,
+				$this->get_user_verification()
+			);
+
+			$token = wp_generate_password( 32, false, false );
+			set_transient(
+				'advapafo_stepup_' . $token,
+				array(
+					'user_id'   => (int) $user->ID,
+					'challenge' => base64_encode( $web_authn->getChallenge()->getBinaryString() ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- WebAuthn challenge binary is stored in transient-safe format.
+				),
+				$this->get_login_challenge_ttl()
+			);
+
+			$this->clear_failures( 'stepup_ip', $ip );
+			$this->clear_failures( 'stepup_user', (int) $user->ID );
+
+			wp_send_json_success(
+				array(
+					'options' => $get_args,
+					'token'   => $token,
+				)
+			);
+		} catch ( \Throwable $e ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			$this->record_failure( 'stepup_user', (int) $user->ID );
+			wp_send_json_error( array( 'message' => 'Could not start passkey verification.' ), 500 );
+		}
+	}
+
+	/**
+	 * Verify a WebAuthn step-up reauth assertion. Explicitly rejects unless the
+	 * resolved credential belongs to the currently signed-in user.
+	 *
+	 * @throws \RuntimeException When the stored WebAuthn challenge cannot be decoded.
+	 */
+	public function ajax_verify_stepup_reauth(): void {
+		if ( ! $this->is_post_request() ) {
+			wp_send_json_error( array( 'message' => 'Invalid request method.' ), 405 );
+		}
+
+		if ( ! is_user_logged_in() ) {
+			wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+		}
+
+		$ip = $this->get_client_ip();
+		if ( $this->is_locked_out( 'stepup_ip', $ip ) ) {
+			wp_send_json_error( array( 'message' => 'Too many attempts. Please wait and try again.' ), 429 );
+		}
+
+		if ( ! check_ajax_referer( 'advapafo_profile', 'nonce', false ) ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			wp_send_json_error( array( 'message' => 'Invalid request.' ), 403 );
+		}
+
+		$user = wp_get_current_user();
+		if ( $this->is_locked_out( 'stepup_user', (int) $user->ID ) ) {
+			wp_send_json_error( array( 'message' => 'Too many attempts. Please wait and try again.' ), 429 );
+		}
+
+		$token = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
+		if ( ! $this->is_valid_token( $token ) ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			wp_send_json_error( array( 'message' => 'Verification session expired.' ), 400 );
+		}
+
+		$state = get_transient( 'advapafo_stepup_' . $token );
+		if ( ! $state || empty( $state['challenge'] ) || (int) ( $state['user_id'] ?? 0 ) !== (int) $user->ID ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			$this->record_failure( 'stepup_user', (int) $user->ID );
+			wp_send_json_error( array( 'message' => 'Verification session expired.' ), 400 );
+		}
+
+		delete_transient( 'advapafo_stepup_' . $token );
+
+		$cred_id     = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
+		$client_data = isset( $_POST['clientDataJSON'] ) ? sanitize_text_field( wp_unslash( $_POST['clientDataJSON'] ) ) : '';
+		$auth_data   = isset( $_POST['authenticatorData'] ) ? sanitize_text_field( wp_unslash( $_POST['authenticatorData'] ) ) : '';
+		$signature   = isset( $_POST['signature'] ) ? sanitize_text_field( wp_unslash( $_POST['signature'] ) ) : '';
+
+		if (
+			! $this->is_valid_b64url_payload( $cred_id )
+			|| ! $this->is_valid_b64url_payload( $client_data )
+			|| ! $this->is_valid_b64url_payload( $auth_data )
+			|| ! $this->is_valid_b64url_payload( $signature )
+		) {
+			$this->record_failure( 'stepup_ip', $ip );
+			$this->record_failure( 'stepup_user', (int) $user->ID );
+			wp_send_json_error( array( 'message' => 'Invalid passkey response.' ), 400 );
+		}
+
+		global $wpdb;
+		$cred_hash = hash( 'sha256', $cred_id );
+
+		// Resolve strictly within the CURRENT user's own credentials -- never a
+		// discoverable/cross-user lookup, per the Chrome reauthentication guidance.
+		$cred       = null;
+		$cred_table = '';
+		foreach ( $this->get_credentials_table_names_ordered() as $candidate_table ) {
+			$candidate = $this->get_credential_by_hash_from_table( $candidate_table, $cred_hash, (int) $user->ID );
+			if ( $candidate ) {
+				$cred       = $candidate;
+				$cred_table = $candidate_table;
+				break;
+			}
+		}
+
+		if ( ! $cred || (int) $cred->user_id !== (int) $user->ID ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			$this->record_failure( 'stepup_user', (int) $user->ID );
+			wp_send_json_error( array( 'message' => 'Verification failed. Please try again.' ), 403 );
+		}
+
+		try {
+			$web_authn = $this->new_webauthn();
+			$challenge = base64_decode( $state['challenge'], true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- decodes previously stored WebAuthn challenge bytes.
+			if ( false === $challenge ) {
+				throw new \RuntimeException( 'Challenge decode failed' );
+			}
+
+			$client_data_binary = $this->decode_b64url( $client_data );
+			$auth_data_binary   = $this->decode_b64url( $auth_data );
+			$this->assert_top_origin_allowed( $client_data_binary );
+
+			$web_authn->processGet(
+				$client_data_binary,
+				$auth_data_binary,
+				$this->decode_b64url( $signature ),
+				$cred->credential_public_key,
+				$challenge,
+				is_null( $cred->sign_count ) ? null : (int) $cred->sign_count,
+				'required' === $this->get_user_verification(),
+				true
+			);
+
+			$auth_flags = $this->parse_authenticator_flags( $auth_data_binary );
+			$next_count = $web_authn->getSignatureCounter();
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- persist signature counter/last-used metadata in custom table.
+				$cred_table,
+				array(
+					'sign_count'   => null === $next_count ? (int) $cred->sign_count : (int) $next_count,
+					'last_used_at' => gmdate( 'Y-m-d H:i:s' ),
+					'uv_verified'  => $auth_flags['user_verified'] ? 1 : 0,
+				),
+				array( 'id' => (int) $cred->id ),
+				array( '%d', '%s', '%d' ),
+				array( '%d' )
+			);
+
+			update_user_meta( (int) $user->ID, self::USER_META_REGISTRATION_STEP_UP, time() );
+			$this->clear_failures( 'stepup_ip', $ip );
+			$this->clear_failures( 'stepup_user', (int) $user->ID );
+
+			wp_send_json_success( array( 'message' => __( 'Verification complete. You can now add a new passkey.', 'advanced-passkey-login' ) ) );
+		} catch ( \Throwable $e ) {
+			$this->record_failure( 'stepup_ip', $ip );
+			$this->record_failure( 'stepup_user', (int) $user->ID );
+			wp_send_json_error( array( 'message' => 'Verification failed. Please try again.' ), 403 );
+		}
 	}
 
 	// ──────────────────────────────────────────────────────────
