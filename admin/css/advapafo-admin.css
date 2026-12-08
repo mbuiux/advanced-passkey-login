@@ -199,10 +199,9 @@
 .advapafo-help__bubble {
     position: absolute;
     bottom: calc(100% + 9px);
-    left: 50%;
-    transform: translateX(-50%);
+    right: 0;
     width: max-content;
-    max-width: 260px;
+    max-width: min(260px, calc(100vw - 48px));
     padding: 9px 11px;
     border-radius: 8px;
     background: var(--advapafo-ink);
@@ -222,8 +221,7 @@
     content: "";
     position: absolute;
     top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
+    right: 8px;
     border: 6px solid transparent;
     border-top-color: var(--advapafo-ink);
 }
