@@ -1368,7 +1368,7 @@
 }
 
 .advapafo-profile-empty {
-    margin: 20px 28px 0;
+    margin: 20px 28px;
     padding: 20px;
     border: 1px dashed var(--advapafo-border, #d7dde5);
     border-radius: 10px;
