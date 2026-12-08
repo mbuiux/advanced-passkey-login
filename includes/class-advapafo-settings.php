@@ -3037,7 +3037,6 @@ class ADVAPAFO_Settings {
 			<div class="advapafo-field">
 				<div class="advapafo-label-row">
 					<label for="advapafo_rp_id"><?php esc_html_e( 'Relying Party ID', 'advanced-passkey-login' ); ?></label>
-					<?php advapafo_render_help_tooltip( __( 'A technical ID that ties your passkeys to this site\'s domain. Passkeys stop working if this value changes later.', 'advanced-passkey-login' ) ); ?>
 					<?php advapafo_render_managed_setting_badge( 'rp_id' ); ?>
 				</div>
 				<input id="advapafo_rp_id" class="regular-text" type="text" name="advapafo_rp_id" value="<?php echo esc_attr( $rp_id ); ?>" placeholder="<?php echo esc_attr( wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" <?php wp_readonly( $rp_id_overridden ); ?> />
@@ -3048,8 +3047,8 @@ class ADVAPAFO_Settings {
 		<div class="advapafo-card">
 			<div class="advapafo-card__header">
 				<div>
-					<h3><?php esc_html_e( 'Cross-origin embed allowlist', 'advanced-passkey-login' ); ?><?php advapafo_render_help_tooltip( __( 'Controls whether the passkey prompt can run inside an iframe loaded from a different website, such as an embedded checkout or widget.', 'advanced-passkey-login' ) ); ?><?php advapafo_render_managed_setting_badge( 'cross_origin_allowlist_enabled' ); ?></h3>
-					<p><?php esc_html_e( 'By default, passkey ceremonies invoked from inside a cross-origin iframe (crossOrigin: true) are rejected. If you embed the login/registration UI from a different origin on purpose, allow it here.', 'advanced-passkey-login' ); ?></p>
+					<h3><?php esc_html_e( 'Cross-origin embed allowlist', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'cross_origin_allowlist_enabled' ); ?></h3>
+					<p><?php esc_html_e( 'Rejected by default. Enable this only if you intentionally embed the login/registration UI from a different origin.', 'advanced-passkey-login' ); ?></p>
 				</div>
 			</div>
 
@@ -3096,8 +3095,8 @@ class ADVAPAFO_Settings {
 		<div class="advapafo-card">
 			<div class="advapafo-card__header">
 				<div>
-					<h3><?php esc_html_e( 'Passkey challenge timeouts', 'advanced-passkey-login' ); ?><?php advapafo_render_help_tooltip( __( 'A "challenge" is the one-time security code your device signs when you use a passkey. This controls how long you have to respond before it expires.', 'advanced-passkey-login' ) ); ?></h3>
-					<p><?php esc_html_e( 'Control how long users have to complete passkey login or registration after a challenge is issued.', 'advanced-passkey-login' ); ?></p>
+					<h3><?php esc_html_e( 'Passkey challenge timeouts', 'advanced-passkey-login' ); ?></h3>
+					<p><?php esc_html_e( 'Set independently below for sign-in and registration.', 'advanced-passkey-login' ); ?></p>
 				</div>
 				<span class="advapafo-badge"><?php esc_html_e( 'Seconds', 'advanced-passkey-login' ); ?></span>
 			</div>
