@@ -1354,15 +1354,27 @@
     padding: 10px 14px;
     border-radius: 10px;
     border: 1px solid rgba(202, 138, 4, 0.28);
+    border-left: 4px solid #a16207;
     background: rgba(254, 249, 195, 0.6);
     color: #854d0e;
-    font-size: 12.5px;
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1.4;
 }
 
 .advapafo-profile-warning svg {
     flex-shrink: 0;
     stroke: #a16207;
+}
+
+.advapafo-profile-empty {
+    margin: 20px 28px 0;
+    padding: 20px;
+    border: 1px dashed var(--advapafo-border, #d7dde5);
+    border-radius: 10px;
+    text-align: center;
+    color: #6b7280;
+    font-size: 13px;
 }
 
 .advapafo-creds-table {
@@ -1682,6 +1694,13 @@ body.login .advapafo-login-separator span {
 
 body.login .advapafo-login-passkey-wrap {
     margin-top: 0;
+}
+
+body.login .advapafo-login-tip {
+    margin: 10px 0 0;
+    text-align: center;
+    font-size: 12px;
+    color: #8b949e;
 }
 
 body.login .advapafo-login-passkey-wrap .advapafo-passkey-btn {

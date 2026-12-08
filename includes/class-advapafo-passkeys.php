@@ -821,6 +821,10 @@ class ADVAPAFO_Passkeys {
 						</tbody>
 					</table>
 				</div>
+				<?php else : ?>
+				<div class="advapafo-profile-empty">
+					<p><?php esc_html_e( 'No passkeys yet. Register your first one above to start signing in without a password.', 'advanced-passkey-login' ); ?></p>
+				</div>
 				<?php endif; ?>
 
 			</div><!-- .advapafo-profile-card -->
