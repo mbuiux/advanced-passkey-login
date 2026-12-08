@@ -3,7 +3,7 @@ Contributors: wppasskey, mbuiux
 Tags: passkeys, webauthn, passwordless, login, security
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -226,6 +226,22 @@ For automated environments that favor infrastructure-level array maps, define th
 7. The returning user login state demonstrating the Last used device indicator pill for returning passkey users.
 
 == Changelog ==
+
+= 1.4.0 =
+* Added: `advapafo_webauthn_created` action hook, fired right after the WebAuthn instance is created, so integrations (for example native mobile app wrappers) can configure it directly without modifying plugin files.
+* Added: passkey-based step-up reauthentication (preferred over password) is now required before registering a new passkey on a stale/aged session, to prevent a hijacked session from silently planting a persistent passkey on the account.
+* Added: a styled confirmation modal now protects passkey revocation, replacing the plain browser confirmation dialog.
+* Added: first-run activation redirect to the settings dashboard, plus a Quick Setup checklist that reflects real setup progress instead of showing every step as already complete.
+* Added: plain-language help tooltips on jargon-heavy settings fields (Relying Party ID, passkey challenge timeouts, cross-origin embed allowlist).
+* Added: loading spinners on the Register/Revoke passkey buttons while a request is in flight.
+* Changed: WebAuthn Signal API sync now also fires during sign-in (previously only from the profile page), matching Chrome's documented Signal API trigger points.
+* Changed: the Register button now pre-checks the browser's platform authenticator capability before enabling, instead of only failing after a click.
+* Changed: the Settings and Advanced tabs now group related fields under clear section labels instead of one long list of identical-looking cards, for easier scanning.
+* Improved: friendlier empty-state messaging when a user has no passkeys registered yet, and a stronger visual warning when only one backup passkey exists.
+* Improved: the login screen no longer shows a stale "sign in with your password" tip when conditional UI (passkey autofill) is enabled or a returning-device indicator is already shown.
+* Fixed: the cross-origin embed allowlist and Signal API toggles now align to the right like every other toggle, instead of rendering on their own stacked line.
+* Fixed: help tooltip bubbles no longer get cut off near the right edge of the screen.
+* Updated: Tested up to WordPress 7.2.
 
 = 1.3.0 =
 * Added: opt-in WebAuthn Signal API sync to keep the browser/password manager's view of credentials and account details current, off by default.
