@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
  *   [PLAYWRIGHT_BASE_URL=https://demo.local] \
  *   npx playwright test tests/e2e/advanced-passkey-login-wp2fa-automated.spec.ts
  *
- * Tests for the opt-in "Passkey counts as the second factor" setting are skipped automatically when the
+ * Tests for the opt-in "Skip 2FA after a verified passkey" setting are skipped automatically when the
  * installed plugin build does not have it.
  *
  * Replay protection: WP 2FA accepts each TOTP step once. Before every code the suite clears the test user's
@@ -235,7 +235,7 @@ test.describe('Passkey sign-in on an account with WP 2FA', () => {
   });
 
   test('setting on + user verification: a verified passkey signs in without a 2FA code', async ({ page, context }) => {
-    test.skip(!featureAvailable, 'This plugin build has no "Passkey counts as the second factor" setting.');
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
     setOption('advapafo_passkey_satisfies_second_factor', '1');
     await registerPasskeyThenSignOut(page, context);
 
@@ -245,7 +245,7 @@ test.describe('Passkey sign-in on an account with WP 2FA', () => {
   });
 
   test('setting on, but no user verification: 2FA is still required', async ({ page, context }) => {
-    test.skip(!featureAvailable, 'This plugin build has no "Passkey counts as the second factor" setting.');
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
     setOption('advapafo_passkey_satisfies_second_factor', '1');
     // "discouraged" makes Chrome skip user verification, so the signed assertion carries UV=0.
     setOption('advapafo_user_verification', 'discouraged');
@@ -260,7 +260,7 @@ test.describe('Passkey sign-in on an account with WP 2FA', () => {
   });
 
   test('setting on: a password login is still challenged for a 2FA code', async ({ page }) => {
-    test.skip(!featureAvailable, 'This plugin build has no "Passkey counts as the second factor" setting.');
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
     setOption('advapafo_passkey_satisfies_second_factor', '1');
     await submitPassword(page);
     await expect(page.locator(CHALLENGE), 'Password logins must still get the 2FA challenge.').toBeVisible({ timeout: 20_000 });
