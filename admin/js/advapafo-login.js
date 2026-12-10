@@ -436,7 +436,12 @@
         try {
             payload = parseJsonPayload(rawText);
         } catch (e) {
-            throw new Error('Server returned non-JSON response. Check PHP/server logs and verify admin-ajax.php is reachable.');
+            // After a verified passkey, an HTML reply usually means another plugin (for example a
+            // 2FA gate) took over the sign-in, so the page cannot continue on its own.
+            var isFinishStep = typeof data.get === 'function' && data.get('action') === 'advapafo_finish_login';
+            throw serverError(
+                (isFinishStep ? ADVAPAFOLogin.messages.additionalStep : ADVAPAFOLogin.messages.unexpectedResponse) || ADVAPAFOLogin.messages.genericError
+            );
         }
 
         if (!resp.ok) {

@@ -15,6 +15,9 @@ test-results/
 tests/
 scripts/
 
+# WordPress.org repository assets (deployed to SVN /assets, not shipped in the plugin)
+.wordpress-org/
+
 # Build configs
 webpack.config.js
 vite.config.js
