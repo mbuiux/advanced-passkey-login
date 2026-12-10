@@ -517,6 +517,16 @@ class ADVAPAFO_Settings {
 
 		register_setting(
 			$this->option_group,
+			'advapafo_passkey_satisfies_second_factor',
+			array(
+				'type'              => 'boolean',
+				'sanitize_callback' => array( $this, 'sanitize_checkbox' ),
+				'default'           => false,
+			)
+		);
+
+		register_setting(
+			$this->option_group,
 			'advapafo_login_challenge_ttl',
 			array(
 				'type'              => 'integer',
@@ -711,33 +721,34 @@ class ADVAPAFO_Settings {
 	 */
 	private function get_autosave_allowed_options() {
 		return array(
-			'advapafo_enabled'                        => true,
-			'advapafo_show_separator'                 => true,
-			'advapafo_conditional_ui_enabled'         => true,
-			'advapafo_activity_logging_enabled'       => true,
-			'advapafo_show_setup_notice'              => true,
-			'advapafo_enable_woocommerce_support'     => true,
-			'advapafo_enable_edd_support'             => true,
-			'advapafo_enable_memberpress_support'     => true,
-			'advapafo_enable_ultimate_member_support' => true,
-			'advapafo_enable_learndash_support'       => true,
-			'advapafo_enable_buddyboss_support'       => true,
-			'advapafo_enable_gravityforms_support'    => true,
-			'advapafo_enable_pmp_support'             => true,
-			'advapafo_eligible_roles'                 => true,
-			'advapafo_max_passkeys_per_user'          => true,
-			'advapafo_user_verification'              => true,
-			'advapafo_button_style'                   => true,
-			'advapafo_rp_name'                        => true,
-			'advapafo_rp_id'                          => true,
-			'advapafo_cross_origin_allowlist_enabled' => true,
-			'advapafo_cross_origin_allowed_origins'   => true,
-			'advapafo_signal_api_enabled'             => true,
-			'advapafo_login_challenge_ttl'            => true,
-			'advapafo_registration_challenge_ttl'     => true,
-			'advapafo_rate_limit_window'              => true,
-			'advapafo_rate_limit_max_failures'        => true,
-			'advapafo_rate_limit_lockout'             => true,
+			'advapafo_enabled'                         => true,
+			'advapafo_show_separator'                  => true,
+			'advapafo_conditional_ui_enabled'          => true,
+			'advapafo_activity_logging_enabled'        => true,
+			'advapafo_show_setup_notice'               => true,
+			'advapafo_enable_woocommerce_support'      => true,
+			'advapafo_enable_edd_support'              => true,
+			'advapafo_enable_memberpress_support'      => true,
+			'advapafo_enable_ultimate_member_support'  => true,
+			'advapafo_enable_learndash_support'        => true,
+			'advapafo_enable_buddyboss_support'        => true,
+			'advapafo_enable_gravityforms_support'     => true,
+			'advapafo_enable_pmp_support'              => true,
+			'advapafo_eligible_roles'                  => true,
+			'advapafo_max_passkeys_per_user'           => true,
+			'advapafo_user_verification'               => true,
+			'advapafo_button_style'                    => true,
+			'advapafo_rp_name'                         => true,
+			'advapafo_rp_id'                           => true,
+			'advapafo_cross_origin_allowlist_enabled'  => true,
+			'advapafo_cross_origin_allowed_origins'    => true,
+			'advapafo_signal_api_enabled'              => true,
+			'advapafo_passkey_satisfies_second_factor' => true,
+			'advapafo_login_challenge_ttl'             => true,
+			'advapafo_registration_challenge_ttl'      => true,
+			'advapafo_rate_limit_window'               => true,
+			'advapafo_rate_limit_max_failures'         => true,
+			'advapafo_rate_limit_lockout'              => true,
 		);
 	}
 
@@ -2954,6 +2965,7 @@ class ADVAPAFO_Settings {
 		$cross_origin_allowlist_enabled        = (bool) advapafo_get_setting( 'cross_origin_allowlist_enabled', false );
 		$cross_origin_allowed_origins          = (array) advapafo_get_setting( 'cross_origin_allowed_origins', array() );
 		$signal_api_enabled                    = (bool) advapafo_get_setting( 'signal_api_enabled', false );
+		$second_factor_enabled                 = (bool) advapafo_get_setting( 'passkey_satisfies_second_factor', false );
 		$login_challenge_ttl                   = absint( advapafo_get_setting( 'login_challenge_ttl', 300 ) );
 		$registration_challenge_ttl            = absint( advapafo_get_setting( 'registration_challenge_ttl', 300 ) );
 		$window                                = absint( advapafo_get_setting( 'rate_limit_window', 300 ) );
@@ -2966,6 +2978,7 @@ class ADVAPAFO_Settings {
 		$rp_id_overridden                      = advapafo_is_setting_overridden( 'rp_id' );
 		$cross_origin_allowlist_overridden     = advapafo_is_setting_overridden( 'cross_origin_allowlist_enabled' );
 		$signal_api_overridden                 = advapafo_is_setting_overridden( 'signal_api_enabled' );
+		$second_factor_overridden              = advapafo_is_setting_overridden( 'passkey_satisfies_second_factor' );
 		$login_challenge_ttl_overridden        = advapafo_is_setting_overridden( 'login_challenge_ttl' ) || advapafo_is_setting_overridden( 'challenge_ttl' );
 		$registration_challenge_ttl_overridden = advapafo_is_setting_overridden( 'registration_challenge_ttl' ) || advapafo_is_setting_overridden( 'challenge_ttl' );
 		$window_overridden                     = advapafo_is_setting_overridden( 'rate_limit_window' );
@@ -3095,6 +3108,21 @@ class ADVAPAFO_Settings {
 			</label>
 			<?php if ( $signal_api_overridden ) : ?>
 				<input type="hidden" name="advapafo_signal_api_enabled" value="<?php echo esc_attr( $signal_api_enabled ? '1' : '0' ); ?>" />
+			<?php endif; ?>
+		</div>
+
+		<div class="advapafo-card advapafo-card--setting">
+			<div class="advapafo-setting-copy">
+				<h3><?php esc_html_e( 'Passkey counts as the second factor', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'passkey_satisfies_second_factor' ); ?></h3>
+				<p><?php esc_html_e( 'When a user signs in with a passkey that was verified with a fingerprint, face or device PIN, skip the extra code that WP 2FA would otherwise ask for. Password and social sign-ins are not affected and still get the 2FA challenge. Off by default: this relaxes a second-factor policy you may have enforced, so enable it only if a verified passkey is acceptable as two factors on your site. Passkeys without user verification never skip 2FA.', 'advanced-passkey-login' ); ?></p>
+			</div>
+			<label class="advapafo-switch">
+				<input type="checkbox" name="advapafo_passkey_satisfies_second_factor" value="1" <?php checked( $second_factor_enabled ); ?> <?php disabled( $second_factor_overridden ); ?> />
+				<span class="advapafo-switch__track"><span class="advapafo-switch__thumb"></span></span>
+				<span class="screen-reader-text"><?php esc_html_e( 'Treat a verified passkey as the second factor', 'advanced-passkey-login' ); ?></span>
+			</label>
+			<?php if ( $second_factor_overridden ) : ?>
+				<input type="hidden" name="advapafo_passkey_satisfies_second_factor" value="<?php echo esc_attr( $second_factor_enabled ? '1' : '0' ); ?>" />
 			<?php endif; ?>
 		</div>
 

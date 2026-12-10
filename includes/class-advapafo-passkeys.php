@@ -36,7 +36,7 @@ class ADVAPAFO_Passkeys {
 	/**
 	 * Short-lived context for one-time passkey wp_signon bridging.
 	 *
-	 * @var array<string, string|int>|null
+	 * @var array<string, string|int|bool>|null
 	 */
 	private $passkey_signon_context = null;
 
@@ -160,6 +160,9 @@ class ADVAPAFO_Passkeys {
 
 		// Persist a user-level timestamp after successful passkey login.
 		add_action( 'advapafo_passkey_login_success', array( $this, 'handle_passkey_login_success' ), 10, 3 );
+
+		// Let WP 2FA skip its challenge for a verified passkey sign-in (opt-in setting).
+		add_filter( 'wp_2fa_skip_2fa_login_form', array( $this, 'maybe_skip_wp2fa_challenge' ), 10, 2 );
 	}
 
 	/**
@@ -1936,7 +1939,20 @@ class ADVAPAFO_Passkeys {
 			}
 
 			$remember = (bool) advapafo_get_setting( 'passkey_remember_me', false, array( 'user' => $user ) );
-			$this->establish_authenticated_session( $user, $remember, $cred_hash );
+
+			// A passkey only counts as the second factor when the authenticator reported user
+			// verification (biometric/PIN) in the signed assertion and the site opted in.
+			$second_factor_satisfied = ! empty( $auth_flags['user_verified'] )
+				&& (bool) advapafo_get_setting(
+					'passkey_satisfies_second_factor',
+					false,
+					array(
+						'user'            => $user,
+						'credential_hash' => $cred_hash,
+					)
+				);
+
+			$this->establish_authenticated_session( $user, $remember, $cred_hash, $second_factor_satisfied );
 
 			// Update sign count and last-used timestamp.
 			$next_count = $web_authn->getSignatureCounter();
@@ -2081,9 +2097,10 @@ class ADVAPAFO_Passkeys {
 	 * @param WP_User $user     Authenticated user.
 	 * @param bool    $remember Whether to issue a persistent login cookie.
 	 * @param string  $credential_hash SHA-256 credential hash for diagnostics.
+	 * @param bool    $second_factor_satisfied Whether this passkey sign-in may stand in for a second factor.
 	 * @throws \RuntimeException When sign-in cannot be completed.
 	 */
-	private function establish_authenticated_session( WP_User $user, bool $remember = false, string $credential_hash = '' ): void {
+	private function establish_authenticated_session( WP_User $user, bool $remember = false, string $credential_hash = '', bool $second_factor_satisfied = false ): void {
 		$user_id      = (int) $user->ID;
 		$max_attempts = defined( 'ADVAPAFO_PASSKEY_SIGNON_MAX_ATTEMPTS' ) ? max( 1, (int) ADVAPAFO_PASSKEY_SIGNON_MAX_ATTEMPTS ) : 1;
 
@@ -2114,6 +2131,7 @@ class ADVAPAFO_Passkeys {
 			'transient_key' => $key,
 			'user_id'       => $user_id,
 			'user_login'    => strtolower( (string) $user->user_login ),
+			'second_factor' => $second_factor_satisfied,
 		);
 
 		add_filter( 'authenticate', array( $this, 'authenticate_passkey_signon' ), 5, 3 );
@@ -2155,6 +2173,48 @@ class ADVAPAFO_Passkeys {
 		if ( ! $signed_in instanceof WP_User || (int) $signed_in->ID !== $user_id ) {
 			throw new \RuntimeException( 'WordPress sign-in returned an unexpected user.' );
 		}
+	}
+
+	/**
+	 * Whether the passkey sign-in in progress may stand in for a second factor for this user.
+	 *
+	 * True only during our own wp_signon() bridge, for the user being signed in, when the site opted
+	 * in and the authenticator reported user verification. Password and social logins never match.
+	 *
+	 * @param WP_User $user User being signed in.
+	 * @return bool
+	 */
+	public function is_second_factor_satisfied_for( WP_User $user ): bool {
+		return is_array( $this->passkey_signon_context )
+			&& ! empty( $this->passkey_signon_context['second_factor'] )
+			&& (int) ( $this->passkey_signon_context['user_id'] ?? 0 ) === (int) $user->ID;
+	}
+
+	/**
+	 * Public helper for other 2FA integrations: did a verified passkey sign-in satisfy the second factor?
+	 *
+	 * @param WP_User $user User being signed in.
+	 * @return bool
+	 */
+	public static function passkey_satisfied_second_factor( WP_User $user ): bool {
+		return self::$instance instanceof self && self::$instance->is_second_factor_satisfied_for( $user );
+	}
+
+	/**
+	 * Let WP 2FA skip its challenge for a verified passkey sign-in.
+	 *
+	 * Hooked to WP 2FA's wp_2fa_skip_2fa_login_form filter. Never turns an existing skip back off.
+	 *
+	 * @param bool         $skip Whether WP 2FA should skip its login form.
+	 * @param WP_User|null $user User being signed in.
+	 * @return bool
+	 */
+	public function maybe_skip_wp2fa_challenge( $skip, $user = null ) {
+		if ( $skip || ! $user instanceof WP_User ) {
+			return $skip;
+		}
+
+		return $this->is_second_factor_satisfied_for( $user ) ? true : $skip;
 	}
 
 	/**

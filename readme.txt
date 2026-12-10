@@ -95,6 +95,10 @@ If you are a developer testing locally on a development server environment witho
 
 No. Passkeys function as a high-security alternative login method. Users retain their standard WordPress password as a fallback authentication method if their passkey device is missing or unavailable.
 
+= Does this work with two-factor authentication (2FA) plugins such as WP 2FA? =
+
+Yes, with a choice. By default a passkey sign-in is treated like any other first step, so a 2FA plugin that is enforced for the account still asks for its code and the sign-in cannot finish on the passkey alone (the login screen explains that an additional step is needed). If a passkey verified with a fingerprint, face or device PIN is acceptable as two factors on your site, turn on "Passkey counts as the second factor" in the Advanced tab. For WP 2FA, a verified passkey sign-in then skips its extra code. Password and social sign-ins are unaffected and still get the 2FA challenge, and a passkey that was not user-verified never skips 2FA. Developers can adjust the decision with the `advapafo_passkey_satisfies_second_factor` filter, or call `ADVAPAFO_Passkeys::passkey_satisfied_second_factor( $user )` from another 2FA integration.
+
 = Does this plugin require an active SSL Certificate (HTTPS)? =
 
 Yes, in live production environments. Secure biometric authentication requires an encrypted HTTPS context to communicate safely with authenticators. To preview features locally via standard HTTP, please refer to the local development instructions outlined in the Installation section.

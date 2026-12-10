@@ -271,6 +271,10 @@ function advapafo_get_setting_registry(): array {
 			'option'  => 'advapafo_signal_api_enabled',
 			'default' => false,
 		),
+		'passkey_satisfies_second_factor'     => array(
+			'option'  => 'advapafo_passkey_satisfies_second_factor',
+			'default' => false,
+		),
 		'challenge_ttl'                       => array(
 			'option'  => 'advapafo_challenge_ttl',
 			'default' => 300,
@@ -521,6 +525,11 @@ function advapafo_apply_legacy_setting_filter( string $setting_key, $value, arra
 			return $user instanceof WP_User
 				? apply_filters( 'advapafo_passkey_remember_me', (bool) $value, $user )
 				: $value;
+
+		case 'passkey_satisfies_second_factor':
+			return $user instanceof WP_User
+				? (bool) apply_filters( 'advapafo_passkey_satisfies_second_factor', (bool) $value, $user, $credential_hash )
+				: (bool) $value;
 
 		case 'login_redirect':
 			return $user instanceof WP_User
