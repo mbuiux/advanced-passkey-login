@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
  *   [PLAYWRIGHT_BASE_URL=https://demo.local] \
  *   npx playwright test tests/e2e/advanced-passkey-login-wp2fa-automated.spec.ts
  *
- * Tests for the opt-in "Passkey counts as the second factor" setting are skipped automatically when the
+ * Tests for the opt-in "Skip 2FA after a verified passkey" setting are skipped automatically when the
  * installed plugin build does not have it.
  *
  * Replay protection: WP 2FA accepts each TOTP step once. Before every code the suite clears the test user's
@@ -70,11 +70,77 @@ function wp(...args: string[]): string {
 
 let userId = 0;
 let featureAvailable = false;
+let originalPolicyJson = '';
 const originalOptions = new Map<string, string | null>();
 const MANAGED_OPTIONS = ['advapafo_conditional_ui_enabled', 'advapafo_user_verification', 'advapafo_passkey_satisfies_second_factor'];
 
 function setOption(name: string, value: string): void {
   wp('option', 'update', name, value);
+}
+
+function enrollTotp(): void {
+  const enrolled = wp(
+    'eval',
+    '$u=get_user_by("id",' + userId + '); \\WP2FA\\Methods\\TOTP::set_user_totp_key("' + TEST_SECRET + '",$u); ' +
+      '\\WP2FA\\Admin\\Helpers\\User_Helper::set_enabled_method_for_user("totp",$u); ' +
+      '\\WP2FA\\Admin\\Helpers\\User_Helper::set_user_status($u); ' +
+      'echo \\WP2FA\\Admin\\Helpers\\User_Helper::is_user_using_two_factor($u->ID) ? "yes" : "no";',
+  );
+  expect(enrolled, 'The test user was not enrolled in WP 2FA (TOTP).').toBe('yes');
+}
+
+function enrollEmail(): void {
+  const enrolled = wp(
+    'eval',
+    '$u=get_user_by("id",' + userId + '); \\WP2FA\\Admin\\Helpers\\User_Helper::set_enabled_method_for_user("email",$u); ' +
+      '\\WP2FA\\Admin\\Helpers\\User_Helper::set_nominated_email_for_user($u->user_email,$u); ' +
+      '\\WP2FA\\Admin\\Helpers\\User_Helper::set_user_status($u); ' +
+      'echo (\\WP2FA\\Admin\\Helpers\\User_Helper::get_enabled_method_for_user($u) === "email") ? "yes" : "no";',
+  );
+  expect(enrolled, 'The test user was not enrolled in WP 2FA (email).').toBe('yes');
+}
+
+function removeEnrollment(): void {
+  wp(
+    'eval',
+    '$u=get_user_by("id",' + userId + '); \\WP2FA\\Admin\\Helpers\\User_Helper::remove_enabled_method_for_user($u); ' +
+      '\\WP2FA\\Admin\\Helpers\\User_Helper::set_user_status($u);',
+  );
+}
+
+/**
+ * Put the test user in the state WP 2FA records for "enforced, not enrolled, must set up 2FA now".
+ * WP 2FA caches each user's enforcement state, so changing the policy alone does not apply it; the state
+ * WP 2FA itself would store is set directly as well.
+ */
+function enforceForAdministrators(): void {
+  wp(
+    'eval',
+    '$H="\\\\WP2FA\\\\Admin\\\\Helpers\\\\User_Helper"; $u=get_user_by("id",' + userId + '); ' +
+      '$p=get_option("wp_2fa_policy"); $p["enforcement-policy"]="all-users"; $p["grace-policy"]="no-grace-period"; update_option("wp_2fa_policy",$p); ' +
+      '$H::set_user_state($H::USER_STATE_STATUSES["enforced"],$u); $H::set_user_enforced_instantly(true,$u);',
+  );
+  const enforced = wp(
+    'eval',
+    '$H="\\\\WP2FA\\\\Admin\\\\Helpers\\\\User_Helper"; $u=get_user_by("id",' + userId + '); echo ($H::is_enforced($u,true) && !$H::is_user_using_two_factor($u->ID)) ? "yes" : "no";',
+  );
+  expect(enforced, 'The test user is not in the enforced-but-not-enrolled state.').toBe('yes');
+}
+
+async function waitForAutosave(page: Page, optionName: string, trigger: () => Promise<void>): Promise<void> {
+  // Match on the response's own JSON (multipart request bodies are unreliable to read over CDP).
+  const responsePromise = page.waitForResponse(async (resp) => {
+    if (!resp.url().includes('admin-ajax.php')) return false;
+    try {
+      const json = (await resp.json()) as { data?: { option_name?: string } };
+      return json?.data?.option_name === optionName;
+    } catch {
+      return false;
+    }
+  }, { timeout: 15_000 });
+  await trigger();
+  const payload = (await (await responsePromise).json()) as { success?: boolean };
+  expect(payload.success, 'autosave request failed').toBe(true);
 }
 
 /** A valid code for "now", after clearing replay records so it can be used even if one was just accepted. */
@@ -122,9 +188,14 @@ async function addVirtualAuthenticator(page: Page, context: BrowserContext): Pro
   });
 }
 
-/** Password + valid TOTP, register a passkey on a virtual authenticator, then sign out. */
-async function registerPasskeyThenSignOut(page: Page, context: BrowserContext): Promise<void> {
-  await loginWithPasswordAndCode(page);
+/** Password (+ valid TOTP unless WP 2FA is off), register a passkey on a virtual authenticator, then sign out. */
+async function registerPasskeyThenSignOut(page: Page, context: BrowserContext, needsCode = true): Promise<void> {
+  if (needsCode) {
+    await loginWithPasswordAndCode(page);
+  } else {
+    await submitPassword(page);
+    await page.waitForURL(/\/wp-admin\//, { timeout: 30_000 });
+  }
   await addVirtualAuthenticator(page, context);
   await page.goto('/wp-admin/profile.php');
   const registered = page.waitForResponse((r) => r.request().method() === 'POST' && (r.request().postData() ?? '').includes('advapafo_finish_registration'));
@@ -170,14 +241,8 @@ test.beforeAll(() => {
     // Not present from an earlier run.
   }
   userId = Number(wp('user', 'create', TEST_LOGIN, TEST_LOGIN + '@example.test', '--role=administrator', '--user_pass=' + TEST_PASSWORD, '--porcelain'));
-  const enrolled = wp(
-    'eval',
-    '$u=get_user_by("id",' + userId + '); \\WP2FA\\Methods\\TOTP::set_user_totp_key("' + TEST_SECRET + '",$u); ' +
-      '\\WP2FA\\Admin\\Helpers\\User_Helper::set_enabled_method_for_user("totp",$u); ' +
-      '\\WP2FA\\Admin\\Helpers\\User_Helper::set_user_status($u); ' +
-      'echo \\WP2FA\\Admin\\Helpers\\User_Helper::is_user_using_two_factor($u->ID) ? "yes" : "no";',
-  );
-  expect(enrolled, 'The test user was not enrolled in WP 2FA.').toBe('yes');
+  enrollTotp();
+  originalPolicyJson = wp('option', 'get', 'wp_2fa_policy', '--format=json');
 
   setOption('advapafo_conditional_ui_enabled', '0');
   setOption('advapafo_user_verification', 'required');
@@ -185,6 +250,15 @@ test.beforeAll(() => {
 });
 
 test.afterAll(() => {
+  // Make sure WP 2FA is active again and its policy is exactly as it was, whatever a failed test left behind.
+  try {
+    wp('plugin', 'activate', 'wp-2fa');
+  } catch {
+    // Already active.
+  }
+  if (originalPolicyJson) {
+    wp('option', 'update', 'wp_2fa_policy', originalPolicyJson, '--format=json');
+  }
   if (userId) {
     wp(
       'eval',
@@ -235,7 +309,7 @@ test.describe('Passkey sign-in on an account with WP 2FA', () => {
   });
 
   test('setting on + user verification: a verified passkey signs in without a 2FA code', async ({ page, context }) => {
-    test.skip(!featureAvailable, 'This plugin build has no "Passkey counts as the second factor" setting.');
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
     setOption('advapafo_passkey_satisfies_second_factor', '1');
     await registerPasskeyThenSignOut(page, context);
 
@@ -245,7 +319,7 @@ test.describe('Passkey sign-in on an account with WP 2FA', () => {
   });
 
   test('setting on, but no user verification: 2FA is still required', async ({ page, context }) => {
-    test.skip(!featureAvailable, 'This plugin build has no "Passkey counts as the second factor" setting.');
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
     setOption('advapafo_passkey_satisfies_second_factor', '1');
     // "discouraged" makes Chrome skip user verification, so the signed assertion carries UV=0.
     setOption('advapafo_user_verification', 'discouraged');
@@ -260,12 +334,121 @@ test.describe('Passkey sign-in on an account with WP 2FA', () => {
   });
 
   test('setting on: a password login is still challenged for a 2FA code', async ({ page }) => {
-    test.skip(!featureAvailable, 'This plugin build has no "Passkey counts as the second factor" setting.');
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
     setOption('advapafo_passkey_satisfies_second_factor', '1');
     await submitPassword(page);
     await expect(page.locator(CHALLENGE), 'Password logins must still get the 2FA challenge.').toBeVisible({ timeout: 20_000 });
     await enterCode(page, freshCode());
     await page.waitForURL(/\/wp-admin\//, { timeout: 30_000 });
     await expectLoggedInAsTestUser(page);
+  });
+});
+
+test.describe('The "Skip 2FA after a verified passkey" switch', () => {
+  test('the Advanced tab switch saves, persists across a reload, and can be turned off', async ({ page }) => {
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
+    const OPTION = 'advapafo_passkey_satisfies_second_factor';
+    setOption(OPTION, '0');
+
+    await loginWithPasswordAndCode(page);
+    const openAdvanced = async (): Promise<void> => {
+      await page.goto('/wp-admin/options-general.php?page=advanced-passkey-login');
+      const href = await page.locator('.advapafo-tabs .advapafo-tab:has-text("Advanced")').first().getAttribute('href');
+      await page.goto(href ?? '/wp-admin/options-general.php?page=advanced-passkey-login&tab=advanced');
+    };
+    const toggle = () => page.locator('input[name="' + OPTION + '"]').first();
+    const flip = (checked: boolean) =>
+      waitForAutosave(page, OPTION, () =>
+        toggle().evaluate((node, value) => {
+          const input = node as HTMLInputElement;
+          input.checked = Boolean(value);
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }, checked),
+      );
+
+    await openAdvanced();
+    await expect(toggle()).not.toBeChecked();
+    await flip(true);
+    expect(wp('option', 'get', OPTION), 'The switch did not save "on".').toBe('1');
+
+    await openAdvanced();
+    await expect(toggle(), 'The switch did not persist across a page load.').toBeChecked();
+
+    await flip(false);
+    expect(wp('option', 'get', OPTION), 'The switch did not save "off".').toBe('0');
+  });
+});
+
+test.describe('Account edge cases with the setting on', () => {
+  test.beforeEach(() => {
+    test.skip(!featureAvailable, 'This plugin build has no "Skip 2FA after a verified passkey" setting.');
+    setOption('advapafo_passkey_satisfies_second_factor', '1');
+  });
+
+  test('not enrolled in 2FA (and not enforced): the passkey signs in normally', async ({ page, context }) => {
+    await registerPasskeyThenSignOut(page, context);
+    try {
+      removeEnrollment();
+      const { outcome } = await signInWithPasskey(page);
+      expect(outcome).toBe('signed-in');
+      await expectLoggedInAsTestUser(page);
+    } finally {
+      enrollTotp();
+    }
+  });
+
+  // In this demo configuration WP 2FA lets an enforced-but-unenrolled administrator straight in (even with a
+  // password), so this cannot assert "blocked". It asserts the invariant that matters for the setting: a
+  // verified passkey never gets past WP 2FA where a password login would not. (WP 2FA's skip filter is only
+  // consulted when it is about to show its code screen, which unenrolled users never reach.)
+  test('enforced but not enrolled: a passkey is treated exactly like a password login', async ({ page, context }) => {
+    await registerPasskeyThenSignOut(page, context);
+    try {
+      removeEnrollment();
+      enforceForAdministrators();
+      await submitPassword(page);
+      const passwordReachedAdmin = await page.waitForURL(/\/wp-admin\//, { timeout: 8_000 }).then(() => true, () => false);
+
+      await page.goto('about:blank');
+      await context.clearCookies();
+      enforceForAdministrators();
+      const { outcome } = await signInWithPasskey(page);
+      expect(outcome === 'signed-in', 'The passkey got past WP 2FA where a password login did not (or the reverse).').toBe(passwordReachedAdmin);
+    } finally {
+      wp('option', 'update', 'wp_2fa_policy', originalPolicyJson, '--format=json');
+      enrollTotp();
+    }
+  });
+
+  test('email 2FA method: a verified passkey skips the code when on, and still needs it when off', async ({ page, context }) => {
+    await registerPasskeyThenSignOut(page, context);
+    try {
+      enrollEmail();
+
+      setOption('advapafo_passkey_satisfies_second_factor', '0');
+      const off = await signInWithPasskey(page);
+      expect(off.outcome, 'With the setting off, 2FA must still be required for the email method.').not.toBe('signed-in');
+
+      await page.goto('about:blank');
+      await context.clearCookies();
+      setOption('advapafo_passkey_satisfies_second_factor', '1');
+      const on = await signInWithPasskey(page);
+      expect(on.outcome, 'A verified passkey should skip the email code when the setting is on.').toBe('signed-in');
+      await expectLoggedInAsTestUser(page);
+    } finally {
+      enrollTotp();
+    }
+  });
+
+  test('WP 2FA deactivated: the plugin and passkey sign-in work normally', async ({ page, context }) => {
+    wp('plugin', 'deactivate', 'wp-2fa');
+    try {
+      await registerPasskeyThenSignOut(page, context, false);
+      const { outcome } = await signInWithPasskey(page);
+      expect(outcome).toBe('signed-in');
+      await expectLoggedInAsTestUser(page);
+    } finally {
+      wp('plugin', 'activate', 'wp-2fa');
+    }
   });
 });

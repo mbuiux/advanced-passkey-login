@@ -54,6 +54,7 @@ function advapafo_uninstall_cleanup_current_blog(): void {
 		'advapafo_rp_name',
 		'advapafo_credentials_schema_v2',
 		'advapafo_quick_setup_dismissed',
+		'advapafo_passkey_satisfies_second_factor',
 	);
 
 	foreach ( $options as $option ) {
