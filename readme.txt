@@ -3,7 +3,7 @@ Contributors: wppasskey, mbuiux
 Tags: passkeys, webauthn, passwordless, login, security
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 1.4.2
+Stable tag: 1.5.0
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -231,7 +231,8 @@ For automated environments that favor infrastructure-level array maps, define th
 
 == Changelog ==
 
-= 1.4.2 =
+= 1.5.0 =
+* Added: opt-in "Skip 2FA after a verified passkey" setting (Advanced tab, off by default). When a passkey sign-in was verified on the user's device (fingerprint, face or PIN), the extra code from a supported 2FA plugin (currently WP 2FA) is skipped. Password sign-ins still require 2FA, and a passkey without user verification never skips it. Developers can adjust the decision with the new `advapafo_passkey_satisfies_second_factor` filter, and other 2FA integrations can call `ADVAPAFO_Passkeys::passkey_satisfied_second_factor( $user )`.
 * Fixed: the passkey login screen no longer tells users to check that admin-ajax.php is reachable when the site returns an unexpected (non-JSON) response. If that happens after the passkey was accepted (for example a 2FA plugin takes over the sign-in), a clear, translatable message explains that an additional step is needed and to sign in with a password; otherwise a generic unexpected-response message is shown.
 * Changed: the one-time credentials table schema patches now run only on admin and admin-ajax requests (never on front-end, wp-login.php or third-party login callback requests), suppress database errors, and are retried if they fail.
 
