@@ -118,10 +118,19 @@ class ADVAPAFO_Passkeys {
 			update_option( 'advapafo_credentials_schema_v2', 1, false );
 		}
 
-		// Schema patches for the WebAuthn BE/UV columns run on admin_init (which also fires for
-		// admin-ajax.php, where every passkey ceremony is handled) so front-end, wp-login.php and
-		// third-party login callback requests never execute DDL or risk emitting output before headers.
-		add_action( 'admin_init', array( $this, 'maybe_upgrade_schema' ) );
+		// One-time schema patch: add backup_eligible (WebAuthn BE flag) column.
+		// Not gated to is_admin(): registration/login write this column unconditionally,
+		// so the fix must land before the first front-end passkey ceremony after an update.
+		if ( (int) get_option( 'advapafo_credentials_schema_v3', 0 ) !== 1 ) {
+			self::ensure_credentials_schema_v3();
+			update_option( 'advapafo_credentials_schema_v3', 1, false );
+		}
+
+		// One-time schema patch: add uv_verified (WebAuthn UV flag) column.
+		if ( (int) get_option( 'advapafo_credentials_schema_v4', 0 ) !== 1 ) {
+			self::ensure_credentials_schema_v4();
+			update_option( 'advapafo_credentials_schema_v4', 1, false );
+		}
 
 		// Profile hooks.
 		add_action( 'show_user_profile', array( $this, 'render_profile_section' ) );
@@ -237,37 +246,11 @@ class ADVAPAFO_Passkeys {
 		self::ensure_credentials_schema_v2();
 		update_option( 'advapafo_credentials_schema_v2', 1, false );
 
-		self::maybe_upgrade_schema();
-	}
+		self::ensure_credentials_schema_v3();
+		update_option( 'advapafo_credentials_schema_v3', 1, false );
 
-	/**
-	 * Apply the one-time BE/UV credential column patches.
-	 *
-	 * Hooked to admin_init (also fired by admin-ajax.php) and run on activation. DB errors are
-	 * suppressed so a failed ALTER can never print output; a flag is only stored on success so a
-	 * failed patch is retried on a later admin request.
-	 */
-	public static function maybe_upgrade_schema(): void {
-		global $wpdb;
-
-		$patches = array(
-			'advapafo_credentials_schema_v3' => 'ensure_credentials_schema_v3',
-			'advapafo_credentials_schema_v4' => 'ensure_credentials_schema_v4',
-		);
-
-		foreach ( $patches as $flag => $method ) {
-			if ( (int) get_option( $flag, 0 ) === 1 ) {
-				continue;
-			}
-
-			$previous = $wpdb->suppress_errors( true );
-			$ok       = (bool) self::$method();
-			$wpdb->suppress_errors( $previous );
-
-			if ( $ok ) {
-				update_option( $flag, 1, false );
-			}
-		}
+		self::ensure_credentials_schema_v4();
+		update_option( 'advapafo_credentials_schema_v4', 1, false );
 	}
 
 	/**
@@ -292,47 +275,39 @@ class ADVAPAFO_Passkeys {
 	/**
 	 * Add the backup_eligible (WebAuthn BE flag) column for existing installs.
 	 */
-	private static function ensure_credentials_schema_v3(): bool {
+	private static function ensure_credentials_schema_v3(): void {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . self::TABLE_CREDENTIALS;
 		$like       = $wpdb->esc_like( $table_name );
 		$row        = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( $table_name !== $row ) {
-			return true;
+			return;
 		}
 
 		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$wpdb->prefix}advapafo_credentials LIKE %s", 'backup_eligible' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
-		if ( ! empty( $column ) ) {
-			return true;
+		if ( empty( $column ) ) {
+			$wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN backup_eligible TINYINT(1) DEFAULT NULL AFTER backed_up" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
 		}
-
-		$added = $wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN backup_eligible TINYINT(1) DEFAULT NULL AFTER backed_up" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
-
-		return false !== $added;
 	}
 
 	/**
 	 * Add the uv_verified (WebAuthn UV flag) column for existing installs.
 	 */
-	private static function ensure_credentials_schema_v4(): bool {
+	private static function ensure_credentials_schema_v4(): void {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . self::TABLE_CREDENTIALS;
 		$like       = $wpdb->esc_like( $table_name );
 		$row        = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( $table_name !== $row ) {
-			return true;
+			return;
 		}
 
 		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$wpdb->prefix}advapafo_credentials LIKE %s", 'uv_verified' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
-		if ( ! empty( $column ) ) {
-			return true;
+		if ( empty( $column ) ) {
+			$wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN uv_verified TINYINT(1) DEFAULT NULL AFTER backup_eligible" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
 		}
-
-		$added = $wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN uv_verified TINYINT(1) DEFAULT NULL AFTER backup_eligible" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
-
-		return false !== $added;
 	}
 
 	/**
@@ -672,8 +647,6 @@ class ADVAPAFO_Passkeys {
 					'genericError'            => __( 'Passkey sign-in failed. Please try again or use your password.', 'advanced-passkey-login' ),
 					'signingIn'               => __( 'Signing in…', 'advanced-passkey-login' ),
 					'usernamelessUnsupported' => __( 'Username-free passkey sign-in is not available with this browser or authenticator. Enter your username or email, then try passkey sign-in again.', 'advanced-passkey-login' ),
-					'unexpectedResponse'      => __( 'The site returned an unexpected response. Please try again or use your password.', 'advanced-passkey-login' ),
-					'additionalStep'          => __( 'Your passkey was accepted, but this site needs an additional step to finish signing in. Please sign in with your password to continue.', 'advanced-passkey-login' ),
 					'cancelled'               => __( 'Passkey sign-in was not completed. Please try again or use your password.', 'advanced-passkey-login' ),
 				),
 			)

@@ -320,7 +320,7 @@
         try {
             payload = JSON.parse(rawText);
         } catch (e) {
-            throw new Error(ADVAPAFOProfile.messages.failed);
+            throw new Error('Server returned non-JSON response. Check PHP/server logs and verify admin-ajax.php is reachable.');
         }
 
         if (!resp.ok) {
