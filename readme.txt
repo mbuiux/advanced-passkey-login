@@ -3,7 +3,7 @@ Contributors: wppasskey, mbuiux
 Tags: passkeys, webauthn, passwordless, login, security
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -226,6 +226,10 @@ For automated environments that favor infrastructure-level array maps, define th
 7. The returning user login state demonstrating the Last used device indicator pill for returning passkey users.
 
 == Changelog ==
+
+= 1.4.2 =
+* Fixed: the passkey login screen no longer tells users to check that admin-ajax.php is reachable when the site returns an unexpected (non-JSON) response. If that happens after the passkey was accepted (for example a 2FA plugin takes over the sign-in), a clear, translatable message explains that an additional step is needed and to sign in with a password; otherwise a generic unexpected-response message is shown.
+* Changed: the one-time credentials table schema patches now run only on admin and admin-ajax requests (never on front-end, wp-login.php or third-party login callback requests), suppress database errors, and are retried if they fail.
 
 = 1.4.1 =
 * Changed: WordPress.org repository assets (banners, icon, screenshots) are no longer copied into the plugin package, making the download smaller. They are still published to the plugin page.
