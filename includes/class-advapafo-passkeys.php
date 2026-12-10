@@ -2214,7 +2214,17 @@ class ADVAPAFO_Passkeys {
 			return $skip;
 		}
 
-		return $this->is_second_factor_satisfied_for( $user ) ? true : $skip;
+		if ( ! $this->is_second_factor_satisfied_for( $user ) ) {
+			return $skip;
+		}
+
+		// WP 2FA also applies this filter on its grace-period reminder screen. Skipping there would make it
+		// mark an unenrolled user as enforced, so only skip for users who actually have a 2FA method.
+		if ( ! class_exists( '\WP2FA\Admin\Helpers\User_Helper' ) || ! \WP2FA\Admin\Helpers\User_Helper::is_user_using_two_factor( $user->ID ) ) {
+			return $skip;
+		}
+
+		return true;
 	}
 
 	/**

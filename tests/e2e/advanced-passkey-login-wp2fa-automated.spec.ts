@@ -420,6 +420,32 @@ test.describe('Account edge cases with the setting on', () => {
     }
   });
 
+  // WP 2FA also applies its skip filter on the grace-period reminder screen. Skipping there makes WP 2FA mark an
+  // unenrolled user as "enforced instantly" and push them to setup, so the passkey must not skip for them.
+  test('unenrolled user in a grace period: the passkey does not change their WP 2FA enforcement state', async ({ page, context }) => {
+    const helper = '$H="\\\\WP2FA\\\\Admin\\\\Helpers\\\\User_Helper"; ';
+    const enforcedInstantly = (): string =>
+      wp('eval', helper + '$u=get_user_by("id",' + userId + '); echo $H::get_user_enforced_instantly($u) ? "1" : "0";').trim();
+
+    await registerPasskeyThenSignOut(page, context);
+    try {
+      wp(
+        'eval',
+        helper + '$u=get_user_by("id",' + userId + '); $H::remove_enabled_method_for_user($u); ' +
+          '$p=get_option("wp_2fa_policy"); $p["enforcement-policy"]="all-users"; $p["grace-policy"]="use-grace-period"; $p["grace-period"]=3; $p["grace-period-denominator"]="days"; update_option("wp_2fa_policy",$p); ' +
+          '$H::set_user_state($H::USER_STATE_STATUSES["enforced"],$u); $H::set_user_enforced_instantly(false,$u); $H::set_grace_period(time()+3*DAY_IN_SECONDS,$u);',
+      );
+      expect(enforcedInstantly()).toBe('0');
+
+      const { outcome } = await signInWithPasskey(page);
+      expect(outcome, 'The passkey must not be treated as a satisfied second factor for an unenrolled user.').not.toBe('signed-in');
+      expect(enforcedInstantly(), 'The passkey sign-in must not flip the user to "enforced instantly".').toBe('0');
+    } finally {
+      wp('option', 'update', 'wp_2fa_policy', originalPolicyJson, '--format=json');
+      enrollTotp();
+    }
+  });
+
   test('email 2FA method: a verified passkey skips the code when on, and still needs it when off', async ({ page, context }) => {
     await registerPasskeyThenSignOut(page, context);
     try {
