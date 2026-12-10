@@ -36,7 +36,7 @@ class ADVAPAFO_Passkeys {
 	/**
 	 * Short-lived context for one-time passkey wp_signon bridging.
 	 *
-	 * @var array<string, string|int>|null
+	 * @var array<string, string|int|bool>|null
 	 */
 	private $passkey_signon_context = null;
 
@@ -118,19 +118,10 @@ class ADVAPAFO_Passkeys {
 			update_option( 'advapafo_credentials_schema_v2', 1, false );
 		}
 
-		// One-time schema patch: add backup_eligible (WebAuthn BE flag) column.
-		// Not gated to is_admin(): registration/login write this column unconditionally,
-		// so the fix must land before the first front-end passkey ceremony after an update.
-		if ( (int) get_option( 'advapafo_credentials_schema_v3', 0 ) !== 1 ) {
-			self::ensure_credentials_schema_v3();
-			update_option( 'advapafo_credentials_schema_v3', 1, false );
-		}
-
-		// One-time schema patch: add uv_verified (WebAuthn UV flag) column.
-		if ( (int) get_option( 'advapafo_credentials_schema_v4', 0 ) !== 1 ) {
-			self::ensure_credentials_schema_v4();
-			update_option( 'advapafo_credentials_schema_v4', 1, false );
-		}
+		// Schema patches for the WebAuthn BE/UV columns run on admin_init (which also fires for
+		// admin-ajax.php, where every passkey ceremony is handled) so front-end, wp-login.php and
+		// third-party login callback requests never execute DDL or risk emitting output before headers.
+		add_action( 'admin_init', array( $this, 'maybe_upgrade_schema' ) );
 
 		// Profile hooks.
 		add_action( 'show_user_profile', array( $this, 'render_profile_section' ) );
@@ -169,6 +160,9 @@ class ADVAPAFO_Passkeys {
 
 		// Persist a user-level timestamp after successful passkey login.
 		add_action( 'advapafo_passkey_login_success', array( $this, 'handle_passkey_login_success' ), 10, 3 );
+
+		// Let WP 2FA skip its challenge for a verified passkey sign-in (opt-in setting).
+		add_filter( 'wp_2fa_skip_2fa_login_form', array( $this, 'maybe_skip_wp2fa_challenge' ), 10, 2 );
 	}
 
 	/**
@@ -246,11 +240,37 @@ class ADVAPAFO_Passkeys {
 		self::ensure_credentials_schema_v2();
 		update_option( 'advapafo_credentials_schema_v2', 1, false );
 
-		self::ensure_credentials_schema_v3();
-		update_option( 'advapafo_credentials_schema_v3', 1, false );
+		self::maybe_upgrade_schema();
+	}
 
-		self::ensure_credentials_schema_v4();
-		update_option( 'advapafo_credentials_schema_v4', 1, false );
+	/**
+	 * Apply the one-time BE/UV credential column patches.
+	 *
+	 * Hooked to admin_init (also fired by admin-ajax.php) and run on activation. DB errors are
+	 * suppressed so a failed ALTER can never print output; a flag is only stored on success so a
+	 * failed patch is retried on a later admin request.
+	 */
+	public static function maybe_upgrade_schema(): void {
+		global $wpdb;
+
+		$patches = array(
+			'advapafo_credentials_schema_v3' => 'ensure_credentials_schema_v3',
+			'advapafo_credentials_schema_v4' => 'ensure_credentials_schema_v4',
+		);
+
+		foreach ( $patches as $flag => $method ) {
+			if ( (int) get_option( $flag, 0 ) === 1 ) {
+				continue;
+			}
+
+			$previous = $wpdb->suppress_errors( true );
+			$ok       = (bool) self::$method();
+			$wpdb->suppress_errors( $previous );
+
+			if ( $ok ) {
+				update_option( $flag, 1, false );
+			}
+		}
 	}
 
 	/**
@@ -275,39 +295,47 @@ class ADVAPAFO_Passkeys {
 	/**
 	 * Add the backup_eligible (WebAuthn BE flag) column for existing installs.
 	 */
-	private static function ensure_credentials_schema_v3(): void {
+	private static function ensure_credentials_schema_v3(): bool {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . self::TABLE_CREDENTIALS;
 		$like       = $wpdb->esc_like( $table_name );
 		$row        = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( $table_name !== $row ) {
-			return;
+			return true;
 		}
 
 		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$wpdb->prefix}advapafo_credentials LIKE %s", 'backup_eligible' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
-		if ( empty( $column ) ) {
-			$wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN backup_eligible TINYINT(1) DEFAULT NULL AFTER backed_up" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+		if ( ! empty( $column ) ) {
+			return true;
 		}
+
+		$added = $wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN backup_eligible TINYINT(1) DEFAULT NULL AFTER backed_up" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+
+		return false !== $added;
 	}
 
 	/**
 	 * Add the uv_verified (WebAuthn UV flag) column for existing installs.
 	 */
-	private static function ensure_credentials_schema_v4(): void {
+	private static function ensure_credentials_schema_v4(): bool {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . self::TABLE_CREDENTIALS;
 		$like       = $wpdb->esc_like( $table_name );
 		$row        = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( $table_name !== $row ) {
-			return;
+			return true;
 		}
 
 		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$wpdb->prefix}advapafo_credentials LIKE %s", 'uv_verified' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
-		if ( empty( $column ) ) {
-			$wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN uv_verified TINYINT(1) DEFAULT NULL AFTER backup_eligible" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+		if ( ! empty( $column ) ) {
+			return true;
 		}
+
+		$added = $wpdb->query( "ALTER TABLE {$wpdb->prefix}advapafo_credentials ADD COLUMN uv_verified TINYINT(1) DEFAULT NULL AFTER backup_eligible" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is plugin-owned and prefix-scoped.
+
+		return false !== $added;
 	}
 
 	/**
@@ -647,6 +675,8 @@ class ADVAPAFO_Passkeys {
 					'genericError'            => __( 'Passkey sign-in failed. Please try again or use your password.', 'advanced-passkey-login' ),
 					'signingIn'               => __( 'Signing in…', 'advanced-passkey-login' ),
 					'usernamelessUnsupported' => __( 'Username-free passkey sign-in is not available with this browser or authenticator. Enter your username or email, then try passkey sign-in again.', 'advanced-passkey-login' ),
+					'unexpectedResponse'      => __( 'The site returned an unexpected response. Please try again or use your password.', 'advanced-passkey-login' ),
+					'additionalStep'          => __( 'Your passkey was accepted, but this site needs an additional step to finish signing in. Please sign in with your password to continue.', 'advanced-passkey-login' ),
 					'cancelled'               => __( 'Passkey sign-in was not completed. Please try again or use your password.', 'advanced-passkey-login' ),
 				),
 			)
@@ -1909,7 +1939,20 @@ class ADVAPAFO_Passkeys {
 			}
 
 			$remember = (bool) advapafo_get_setting( 'passkey_remember_me', false, array( 'user' => $user ) );
-			$this->establish_authenticated_session( $user, $remember, $cred_hash );
+
+			// A passkey only counts as the second factor when the authenticator reported user
+			// verification (biometric/PIN) in the signed assertion and the site opted in.
+			$second_factor_satisfied = ! empty( $auth_flags['user_verified'] )
+				&& (bool) advapafo_get_setting(
+					'passkey_satisfies_second_factor',
+					false,
+					array(
+						'user'            => $user,
+						'credential_hash' => $cred_hash,
+					)
+				);
+
+			$this->establish_authenticated_session( $user, $remember, $cred_hash, $second_factor_satisfied );
 
 			// Update sign count and last-used timestamp.
 			$next_count = $web_authn->getSignatureCounter();
@@ -2054,9 +2097,10 @@ class ADVAPAFO_Passkeys {
 	 * @param WP_User $user     Authenticated user.
 	 * @param bool    $remember Whether to issue a persistent login cookie.
 	 * @param string  $credential_hash SHA-256 credential hash for diagnostics.
+	 * @param bool    $second_factor_satisfied Whether this passkey sign-in may stand in for a second factor.
 	 * @throws \RuntimeException When sign-in cannot be completed.
 	 */
-	private function establish_authenticated_session( WP_User $user, bool $remember = false, string $credential_hash = '' ): void {
+	private function establish_authenticated_session( WP_User $user, bool $remember = false, string $credential_hash = '', bool $second_factor_satisfied = false ): void {
 		$user_id      = (int) $user->ID;
 		$max_attempts = defined( 'ADVAPAFO_PASSKEY_SIGNON_MAX_ATTEMPTS' ) ? max( 1, (int) ADVAPAFO_PASSKEY_SIGNON_MAX_ATTEMPTS ) : 1;
 
@@ -2087,6 +2131,7 @@ class ADVAPAFO_Passkeys {
 			'transient_key' => $key,
 			'user_id'       => $user_id,
 			'user_login'    => strtolower( (string) $user->user_login ),
+			'second_factor' => $second_factor_satisfied,
 		);
 
 		add_filter( 'authenticate', array( $this, 'authenticate_passkey_signon' ), 5, 3 );
@@ -2128,6 +2173,58 @@ class ADVAPAFO_Passkeys {
 		if ( ! $signed_in instanceof WP_User || (int) $signed_in->ID !== $user_id ) {
 			throw new \RuntimeException( 'WordPress sign-in returned an unexpected user.' );
 		}
+	}
+
+	/**
+	 * Whether the passkey sign-in in progress may stand in for a second factor for this user.
+	 *
+	 * True only during our own wp_signon() bridge, for the user being signed in, when the site opted
+	 * in and the authenticator reported user verification. Password and social logins never match.
+	 *
+	 * @param WP_User $user User being signed in.
+	 * @return bool
+	 */
+	public function is_second_factor_satisfied_for( WP_User $user ): bool {
+		return is_array( $this->passkey_signon_context )
+			&& ! empty( $this->passkey_signon_context['second_factor'] )
+			&& (int) ( $this->passkey_signon_context['user_id'] ?? 0 ) === (int) $user->ID;
+	}
+
+	/**
+	 * Public helper for other 2FA integrations: did a verified passkey sign-in satisfy the second factor?
+	 *
+	 * @param WP_User $user User being signed in.
+	 * @return bool
+	 */
+	public static function passkey_satisfied_second_factor( WP_User $user ): bool {
+		return self::$instance instanceof self && self::$instance->is_second_factor_satisfied_for( $user );
+	}
+
+	/**
+	 * Let WP 2FA skip its challenge for a verified passkey sign-in.
+	 *
+	 * Hooked to WP 2FA's wp_2fa_skip_2fa_login_form filter. Never turns an existing skip back off.
+	 *
+	 * @param bool         $skip Whether WP 2FA should skip its login form.
+	 * @param WP_User|null $user User being signed in.
+	 * @return bool
+	 */
+	public function maybe_skip_wp2fa_challenge( $skip, $user = null ) {
+		if ( $skip || ! $user instanceof WP_User ) {
+			return $skip;
+		}
+
+		if ( ! $this->is_second_factor_satisfied_for( $user ) ) {
+			return $skip;
+		}
+
+		// WP 2FA also applies this filter on its grace-period reminder screen. Skipping there would make it
+		// mark an unenrolled user as enforced, so only skip for users who actually have a 2FA method.
+		if ( ! class_exists( '\WP2FA\Admin\Helpers\User_Helper' ) || ! \WP2FA\Admin\Helpers\User_Helper::is_user_using_two_factor( $user->ID ) ) {
+			return $skip;
+		}
+
+		return true;
 	}
 
 	/**
@@ -2185,7 +2282,18 @@ class ADVAPAFO_Passkeys {
 			return $user;
 		}
 
-		return $resolved_user;
+		// Core applies this filter after a password check. Doing the same keeps account-level blocks
+		// (such as WP 2FA's lock for users who missed their grace period) in force for passkeys.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		$checked_user = apply_filters( 'wp_authenticate_user', $resolved_user, $password );
+		if ( is_wp_error( $checked_user ) ) {
+			return $checked_user;
+		}
+		if ( ! $checked_user instanceof WP_User ) {
+			return $user;
+		}
+
+		return $checked_user;
 	}
 
 	// ──────────────────────────────────────────────────────────

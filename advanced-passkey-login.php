@@ -3,7 +3,7 @@
  * Plugin Name: Advanced Passkeys for Secure Login
  * Plugin URI:  https://wordpress.org/plugins/advanced-passkey-login/
  * Description: Advanced Passkeys for Secure Login enables passwordless passkey login for WordPress. Supports Face ID, Touch ID, Windows Hello, YubiKey, and more.
- * Version:     1.4.1
+ * Version:     1.5.0
  * Author:      wppasskey
  * Author URI:  https://profiles.wordpress.org/mbuiux/
  * License:     GPL v2 or later
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ADVAPAFO_VERSION', '1.4.1' );
+define( 'ADVAPAFO_VERSION', '1.5.0' );
 define( 'ADVAPAFO_PLUGIN_FILE', __FILE__ );
 define( 'ADVAPAFO_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ADVAPAFO_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -269,6 +269,10 @@ function advapafo_get_setting_registry(): array {
 		),
 		'signal_api_enabled'                  => array(
 			'option'  => 'advapafo_signal_api_enabled',
+			'default' => false,
+		),
+		'passkey_satisfies_second_factor'     => array(
+			'option'  => 'advapafo_passkey_satisfies_second_factor',
 			'default' => false,
 		),
 		'challenge_ttl'                       => array(
@@ -521,6 +525,11 @@ function advapafo_apply_legacy_setting_filter( string $setting_key, $value, arra
 			return $user instanceof WP_User
 				? apply_filters( 'advapafo_passkey_remember_me', (bool) $value, $user )
 				: $value;
+
+		case 'passkey_satisfies_second_factor':
+			return $user instanceof WP_User
+				? (bool) apply_filters( 'advapafo_passkey_satisfies_second_factor', (bool) $value, $user, $credential_hash )
+				: (bool) $value;
 
 		case 'login_redirect':
 			return $user instanceof WP_User
