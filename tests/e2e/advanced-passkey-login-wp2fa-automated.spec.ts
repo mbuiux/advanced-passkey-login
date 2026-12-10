@@ -247,6 +247,9 @@ test.beforeAll(() => {
   setOption('advapafo_conditional_ui_enabled', '0');
   setOption('advapafo_user_verification', 'required');
   if (featureAvailable) setOption('advapafo_passkey_satisfies_second_factor', '0');
+
+  // Paid Memberships Pro blocks an IP after 10 failed logins in 15 minutes, which back-to-back runs of this suite can hit.
+  wp('eval', 'global $wpdb; $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE \'\\\\_transient\\\\_pmpro\\\\_spam\\\\_activity\\\\_%\' OR option_name LIKE \'\\\\_transient\\\\_timeout\\\\_pmpro\\\\_spam\\\\_activity\\\\_%\'" );');
 });
 
 test.afterAll(() => {
@@ -445,6 +448,44 @@ test.describe('Account edge cases with the setting on', () => {
       enrollTotp();
     }
   });
+
+  // WP 2FA's own lockouts must still win over the skip filter.
+  test('wrong-code lockout: a locked-out user is refused even with a verified passkey', async ({ page, context }) => {
+    await registerPasskeyThenSignOut(page, context);
+    try {
+      wp('user', 'meta', 'update', String(userId), 'wp_2fa_second_factor_limit', '{"locked_until":' + (Math.floor(Date.now() / 1000) + 600) + '}', '--format=json');
+      const { outcome } = await signInWithPasskey(page);
+      expect(outcome, 'A user locked out for wrong 2FA codes must not get in with a passkey.').not.toBe('signed-in');
+      const cookies = await context.cookies();
+      expect(cookies.some((c) => c.name.startsWith('wordpress_logged_in_')), 'No logged-in cookie may be issued.').toBe(false);
+    } finally {
+      wp('user', 'meta', 'delete', String(userId), 'wp_2fa_second_factor_limit');
+    }
+  });
+
+  // WP 2FA enforces this lock through core's wp_authenticate_user filter, which a passkey sign-in must honour too.
+  for (const scenario of [
+    { setting: '1', enrolled: true },
+    { setting: '0', enrolled: false },
+  ]) {
+    test('grace-period account lock (setting ' + scenario.setting + ', ' + (scenario.enrolled ? 'enrolled' : 'not enrolled') + '): a locked account is refused with a passkey', async ({ page, context }) => {
+      setOption('advapafo_passkey_satisfies_second_factor', scenario.setting);
+      await registerPasskeyThenSignOut(page, context);
+      try {
+        if (!scenario.enrolled) {
+          removeEnrollment();
+        }
+        wp('user', 'meta', 'update', String(userId), 'wp_2fa_is_locked', '1');
+        const { outcome } = await signInWithPasskey(page);
+        expect(outcome, 'A user whose account WP 2FA locked must not get in with a passkey.').not.toBe('signed-in');
+        const cookies = await context.cookies();
+        expect(cookies.some((c) => c.name.startsWith('wordpress_logged_in_')), 'No logged-in cookie may be issued.').toBe(false);
+      } finally {
+        wp('user', 'meta', 'delete', String(userId), 'wp_2fa_is_locked');
+        enrollTotp();
+      }
+    });
+  }
 
   test('email 2FA method: a verified passkey skips the code when on, and still needs it when off', async ({ page, context }) => {
     await registerPasskeyThenSignOut(page, context);

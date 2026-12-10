@@ -2282,7 +2282,18 @@ class ADVAPAFO_Passkeys {
 			return $user;
 		}
 
-		return $resolved_user;
+		// Core applies this filter after a password check. Doing the same keeps account-level blocks
+		// (such as WP 2FA's lock for users who missed their grace period) in force for passkeys.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		$checked_user = apply_filters( 'wp_authenticate_user', $resolved_user, $password );
+		if ( is_wp_error( $checked_user ) ) {
+			return $checked_user;
+		}
+		if ( ! $checked_user instanceof WP_User ) {
+			return $user;
+		}
+
+		return $checked_user;
 	}
 
 	// ──────────────────────────────────────────────────────────
