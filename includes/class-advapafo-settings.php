@@ -3114,7 +3114,7 @@ class ADVAPAFO_Settings {
 		<div class="advapafo-card advapafo-card--setting">
 			<div class="advapafo-setting-copy">
 				<h3><?php esc_html_e( 'Passkey counts as the second factor', 'advanced-passkey-login' ); ?><?php advapafo_render_managed_setting_badge( 'passkey_satisfies_second_factor' ); ?></h3>
-				<p><?php esc_html_e( 'When a user signs in with a passkey that was verified with a fingerprint, face or device PIN, skip the extra code that WP 2FA would otherwise ask for. Password and social sign-ins are not affected and still get the 2FA challenge. Off by default: this relaxes a second-factor policy you may have enforced, so enable it only if a verified passkey is acceptable as two factors on your site. Passkeys without user verification never skip 2FA.', 'advanced-passkey-login' ); ?></p>
+				<p><?php esc_html_e( 'If you use a two-factor authentication (2FA) plugin, signing in with a passkey normally still asks for its extra code. Turn this on to accept a passkey that was verified on the user\'s device (fingerprint, face or PIN) as both factors and skip that code. Password sign-ins still require 2FA. Off by default. Currently works with WP 2FA.', 'advanced-passkey-login' ); ?></p>
 			</div>
 			<label class="advapafo-switch">
 				<input type="checkbox" name="advapafo_passkey_satisfies_second_factor" value="1" <?php checked( $second_factor_enabled ); ?> <?php disabled( $second_factor_overridden ); ?> />
