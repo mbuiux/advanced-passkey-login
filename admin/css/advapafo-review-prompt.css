@@ -1,0 +1,72 @@
+/**
+ * Review request banner — loaded on the WP Dashboard and the plugin settings
+ * page, so values are self-contained rather than relying on variables
+ * defined in advapafo-admin.css (only loaded on the settings page).
+ *
+ * Uses the compound `.notice.advapafo-review-banner` selector (rather than
+ * a single class) so our box-model rules outrank WordPress core's nested
+ * `.wrap .notice` override, which otherwise wins on specificity once core's
+ * own JS relocates this element inside `.wrap`.
+ */
+.notice.advapafo-review-banner {
+    position: relative;
+    margin: 0 0 16px;
+    padding: 14px 44px 14px 16px;
+    max-width: 1280px;
+    box-sizing: border-box;
+    border: 1px solid #dce2e8;
+    border-left: 4px solid #7e5bef;
+    border-radius: 8px;
+    background: #fff;
+    color: #1d2327;
+    box-shadow: 0 8px 24px rgba(29, 35, 39, 0.06);
+}
+
+.notice.advapafo-review-banner[hidden],
+.notice.advapafo-review-banner [hidden] {
+    display: none !important;
+}
+
+.advapafo-review-banner__copy {
+    margin: 0 0 10px;
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+
+.advapafo-review-banner__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.advapafo-review-banner__link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #2271b1;
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.advapafo-review-banner__link:hover,
+.advapafo-review-banner__link:focus {
+    color: #135e96;
+}
+
+.advapafo-review-banner__close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #787c82;
+    cursor: pointer;
+}
+
+.advapafo-review-banner__close:hover,
+.advapafo-review-banner__close:focus {
+    color: #d63638;
+}

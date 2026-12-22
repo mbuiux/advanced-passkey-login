@@ -55,6 +55,8 @@ function advapafo_uninstall_cleanup_current_blog(): void {
 		'advapafo_credentials_schema_v2',
 		'advapafo_quick_setup_dismissed',
 		'advapafo_passkey_satisfies_second_factor',
+		'advapafo_passkey_login_count',
+		'advapafo_first_passkey_login_at',
 	);
 
 	foreach ( $options as $option ) {
@@ -68,7 +70,7 @@ function advapafo_uninstall_cleanup_current_blog(): void {
 
 	// Remove per-user step-up reauthentication and last-login timestamps.
 	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		"DELETE FROM {$wpdb->usermeta} WHERE meta_key IN ( 'advapafo_registration_stepup_verified_at', 'advapafo_last_passkey_login_at' )"
+		"DELETE FROM {$wpdb->usermeta} WHERE meta_key IN ( 'advapafo_registration_stepup_verified_at', 'advapafo_last_passkey_login_at', 'advapafo_review_prompt_dismissed', 'advapafo_review_prompt_snoozed_until' )"
 	);
 
 	// Remove any transients left behind.

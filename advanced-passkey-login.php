@@ -3,7 +3,7 @@
  * Plugin Name: Advanced Passkeys for Secure Login
  * Plugin URI:  https://wordpress.org/plugins/advanced-passkey-login/
  * Description: Advanced Passkeys for Secure Login enables passwordless passkey login for WordPress. Supports Face ID, Touch ID, Windows Hello, YubiKey, and more.
- * Version:     1.5.0
+ * Version:     1.5.1
  * Author:      wppasskey
  * Author URI:  https://profiles.wordpress.org/mbuiux/
  * License:     GPL v2 or later
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ADVAPAFO_VERSION', '1.5.0' );
+define( 'ADVAPAFO_VERSION', '1.5.1' );
 define( 'ADVAPAFO_PLUGIN_FILE', __FILE__ );
 define( 'ADVAPAFO_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ADVAPAFO_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -725,6 +725,7 @@ require_once ADVAPAFO_PLUGIN_DIR . 'includes/class-advapafo-settings.php';
 require_once ADVAPAFO_PLUGIN_DIR . 'includes/class-advapafo-login-form.php';
 require_once ADVAPAFO_PLUGIN_DIR . 'includes/class-advapafo-shortcodes.php';
 require_once ADVAPAFO_PLUGIN_DIR . 'includes/class-advapafo-integration-manager.php';
+require_once ADVAPAFO_PLUGIN_DIR . 'includes/class-advapafo-review-prompt.php';
 
 // ──────────────────────────────────────────────────────────────
 // Bootstrap
@@ -740,6 +741,7 @@ function advapafo_init() {
 	new ADVAPAFO_Login_Form();
 	new ADVAPAFO_Shortcodes();
 	new ADVAPAFO_Integration_Manager();
+	new ADVAPAFO_Review_Prompt();
 
 	if ( is_admin() ) {
 		new ADVAPAFO_Settings();
