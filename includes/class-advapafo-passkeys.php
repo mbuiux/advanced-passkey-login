@@ -360,7 +360,7 @@ class ADVAPAFO_Passkeys {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		echo '<div class="notice notice-error"><p>' .
+		echo '<div class="notice notice-error advapafo-plugin-notice"><p>' .
 			esc_html__( 'Advanced Passkeys for Secure Login: The WebAuthn library is missing. Run composer install in the advanced-passkey-login plugin directory.', 'advanced-passkey-login' ) .
 			'</p></div>';
 	}
@@ -405,7 +405,7 @@ class ADVAPAFO_Passkeys {
 		$profile_url = admin_url( 'profile.php#advapafo-profile-section' );
 		$nonce       = wp_create_nonce( 'advapafo_dismiss_notice' );
 		?>
-		<div class="notice notice-info is-dismissible advapafo-setup-notice" data-nonce="<?php echo esc_attr( $nonce ); ?>">
+		<div class="notice notice-info is-dismissible advapafo-setup-notice advapafo-plugin-notice" data-nonce="<?php echo esc_attr( $nonce ); ?>">
 			<p>
 				<strong><?php esc_html_e( 'Set up a passkey for faster, more secure sign-ins.', 'advanced-passkey-login' ); ?></strong>
 				<?php

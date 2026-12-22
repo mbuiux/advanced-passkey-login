@@ -3,7 +3,7 @@ Contributors: wppasskey, mbuiux
 Tags: passkeys, webauthn, passwordless, login, security
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -230,6 +230,10 @@ For automated environments that favor infrastructure-level array maps, define th
 7. The returning user login state demonstrating the Last used device indicator pill for returning passkey users.
 
 == Changelog ==
+
+= 1.5.1 =
+* Added: a low-friction, value-triggered review request. After a site reaches 5 successful passkey logins (or 14 days since the first one), a dismissible two-step banner appears on the WP Dashboard and the plugin's own settings page for admins, asking whether the plugin has been helpful before linking to a WordPress.org review. Users can permanently dismiss it or snooze it for 30 days; it never appears during initial setup or alongside the plugin's own error/warning notices.
+* Changed: the admin footer review prompt now reads "Finding Advanced Passkeys useful? A quick 5-star review helps keep the free version growing. Thank you!" with the rating text and stars combined into a single link.
 
 = 1.5.0 =
 * Added: opt-in "Skip 2FA after a verified passkey" setting (Advanced tab, off by default). When a passkey sign-in was verified on the user's device (fingerprint, face or PIN), the extra code from a supported 2FA plugin (currently WP 2FA) is skipped. Password sign-ins still require 2FA, and a passkey without user verification never skips it. Developers can adjust the decision with the new `advapafo_passkey_satisfies_second_factor` filter, and other 2FA integrations can call `ADVAPAFO_Passkeys::passkey_satisfied_second_factor( $user )`.

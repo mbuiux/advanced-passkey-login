@@ -123,11 +123,16 @@ class ADVAPAFO_Settings {
 			return $text;
 		}
 
-		return sprintf(
-			'%1$s <a class="advapafo-footer-link" href="%2$s" target="_blank" rel="noopener noreferrer">%3$s <span class="advapafo-rating-stars" aria-hidden="true">&#9733;&#9733;&#9733;&#9733;&#9733;</span></a>! Thank you in advance! 🙌',
-			esc_html__( 'Maintained by wppasskey.', 'advanced-passkey-login' ),
+		$review_link = sprintf(
+			'<a class="advapafo-footer-link" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s <span class="advapafo-rating-stars" aria-hidden="true">&#9733;&#9733;&#9733;&#9733;&#9733;</span></a>',
 			esc_url( 'https://wordpress.org/support/plugin/advanced-passkey-login/reviews/#new-post' ),
-			esc_html__( 'Please rate this plugin', 'advanced-passkey-login' )
+			esc_html__( '5-star review', 'advanced-passkey-login' )
+		);
+
+		return sprintf(
+			/* translators: %s: linked "5-star review" text followed by star icons. */
+			esc_html__( 'Finding Advanced Passkeys useful? A quick %s helps keep the free version growing. Thank you!', 'advanced-passkey-login' ),
+			$review_link
 		);
 	}
 
@@ -591,6 +596,14 @@ class ADVAPAFO_Settings {
 
 		?>
 		<div class="wrap advapafo-admin-wrap">
+			<?php
+			/*
+			 * WordPress core (wp-admin/js/common.js) relocates any `.notice`-classed
+			 * element to right after this marker — otherwise it falls back to the
+			 * first `.wrap h1`, which here is deeply nested inside the hero banner.
+			 */
+			?>
+			<hr class="wp-header-end" />
 			<div id="advapafo-toast-stack" class="advapafo-toast-stack" aria-live="polite"></div>
 
 			<div class="advapafo-premium-shell">
