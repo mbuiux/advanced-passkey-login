@@ -2,7 +2,7 @@
 // phpcs:ignoreFile -- Generated file, do not edit manually.
 /**
  * Generated file: provider key to icon asset map.
- * Source: passkeydeveloper/passkey-authenticator-aaguids (aaguid.json).
+ * Source: scripts/data/aaguid-source.json merged with scripts/data/aaguid-overrides.json.
  * Regenerate with: npm run sync:aaguid-map
  *
  * @package AdvancedPasskeyLogin
