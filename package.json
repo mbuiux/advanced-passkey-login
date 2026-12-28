@@ -9,6 +9,7 @@
     "test:e2e:debug": "PWDEBUG=1 playwright test",
     "test:e2e:list": "playwright test --list",
     "sync:aaguid-map": "node scripts/sync-aaguid-map.mjs",
+    "check:aaguid-map": "node scripts/sync-aaguid-map.mjs --check",
     "package:zip": "bash scripts/package-plugin-zip.sh"
   },
   "devDependencies": {

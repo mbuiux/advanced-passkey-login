@@ -1,0 +1,25 @@
+{
+  "label_aliases": {
+    "apple passwords": "iCloud Keychain",
+    "icloud keychain managed": "iCloud Keychain",
+    "chrome on mac": "Google Password Manager",
+    "chromium browser": "Google Password Manager",
+    "edge on mac": "Microsoft Password Manager"
+  },
+  "providers": [
+    { "key": "bitwarden", "match": ["bitwarden"] },
+    { "key": "icloud", "match": ["icloud", "apple"] },
+    { "key": "onepassword", "match": ["1password", "onepassword"] },
+    { "key": "lastpass", "match": ["lastpass"] },
+    { "key": "google", "match": ["google", "chrome"] },
+    { "key": "samsung", "match": ["samsung"] },
+    { "key": "windows-hello", "match": ["windows hello", "microsoft authenticator", "microsoft password manager"] },
+    { "key": "yubikey", "match": ["yubikey", "yubico"] },
+    { "key": "keeper", "match": ["keeper"] },
+    { "key": "enpass", "match": ["enpass"] },
+    { "key": "roboform", "match": ["roboform"] },
+    { "key": "dashlane", "match": ["dashlane"] },
+    { "key": "nordpass", "match": ["nordpass"] },
+    { "key": "proton-pass", "match": ["proton"] }
+  ]
+}
